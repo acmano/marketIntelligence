@@ -1,7 +1,7 @@
 """
-DAG: mi_powerpoint
+DAG: nexus.marketintelligence.powerpoint
 Descricao: Geracao automatica do relatorio PowerPoint semanal e envio por email.
-Disparo: automatico pelo mi_processamento nas segundas-feiras
+Disparo: automatico pelo nexus.marketintelligence.processamento nas segundas-feiras
          Tambem pode ser disparado manualmente pela interface do Airflow.
 Compativel com Python 3.8+
 """
@@ -167,9 +167,9 @@ def task_enviar_email(**context):
 
 
 with DAG(
-    dag_id="mi_powerpoint",
+    dag_id="nexus.marketintelligence.powerpoint",
     description="Market Intelligence -- Relatorio PowerPoint semanal automatico",
-    schedule=None,             # sem schedule proprio -- disparado pelo mi_processamento
+    schedule=None,             # sem schedule proprio -- disparado pelo nexus.marketintelligence.processamento
     start_date=datetime(2026, 3, 23),
     catchup=False,
     max_active_runs=1,

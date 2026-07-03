@@ -1,8 +1,8 @@
 """
-DAG: mi_coleta
+DAG: nexus.marketintelligence.coleta
 Descricao: Coleta diaria de noticias de todas as fontes ativas.
 Agendamento: diario as 06h00 BRT (09h UTC)
-Ao terminar com sucesso, dispara automaticamente mi_processamento.
+Ao terminar com sucesso, dispara automaticamente nexus.marketintelligence.processamento.
 
 Fontes com tipo='rss' sao coletadas automaticamente pelo RssGenericScraper.
 Fontes com tipo='api' ou 'scraping' usam scrapers customizados registrados
@@ -98,7 +98,7 @@ def executar_coleta(slug, tipo, **context):
                            %s::mi.status_execucao,
                            %s, %s, %s, NOW()
                     """,
-                    ("mi_coleta", slug, status, novos, erro, inicio),
+                    ("nexus.marketintelligence.coleta", slug, status, novos, erro, inicio),
                 )
             conn.commit()
     return {"slug": slug, "novos": novos, "status": status}
@@ -132,7 +132,7 @@ def carregar_fontes_ativas():
 
 
 with DAG(
-    dag_id="mi_coleta",
+    dag_id="nexus.marketintelligence.coleta",
     description="Market Intelligence -- Coleta diaria de noticias",
     schedule="0 9 * * *",
     start_date=datetime(2026, 3, 22),
@@ -142,24 +142,28 @@ with DAG(
     tags=["market-intelligence", "coleta"],
 ) as dag:
 
-    fontes_ativas = carregar_fontes_ativas()
+    # A lista de fontes ativas e' carregada por uma TASK (em runtime), e nao no
+    # parse da DAG. Assim o scheduler nao conecta no banco a cada reparse e a
+    # DAG nunca vira "Broken DAG" se o banco estiver fora — so a task falha.
+    carregar_fontes = PythonOperator(
+        task_id="carregar_fontes_ativas",
+        python_callable=carregar_fontes_ativas,
+    )
 
-    tasks_coleta = []
-    for fonte in fontes_ativas:
-        t = PythonOperator(
-            task_id="coletar_%s" % fonte["slug"].replace("-", "_"),
-            python_callable=executar_coleta,
-            op_kwargs={"slug": fonte["slug"], "tipo": fonte["tipo"]},
-        )
-        tasks_coleta.append(t)
+    # Uma instancia de coleta por fonte, mapeada dinamicamente sobre o retorno
+    # da task acima (dynamic task mapping). Cada dict {"slug","tipo"} vira os
+    # op_kwargs de executar_coleta; o map_index_template exibe o slug na UI.
+    coletas = PythonOperator.partial(
+        task_id="coletar",
+        python_callable=executar_coleta,
+        map_index_template="{{ task.op_kwargs['slug'] }}",
+    ).expand(op_kwargs=carregar_fontes.output)
 
-    # Dispara mi_processamento apos todas as coletas terminarem com sucesso
+    # Dispara nexus.marketintelligence.processamento apos as coletas terminarem
     trigger_processamento = TriggerDagRunOperator(
         task_id="disparar_processamento",
-        trigger_dag_id="mi_processamento",
+        trigger_dag_id="nexus.marketintelligence.processamento",
         wait_for_completion=False,
     )
 
-    # Todas as tasks de coleta >> trigger
-    if tasks_coleta:
-        tasks_coleta >> trigger_processamento
+    carregar_fontes >> coletas >> trigger_processamento

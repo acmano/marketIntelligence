@@ -78,7 +78,7 @@ marketIntelligence/
 
 **Conexão:**
 ```
-Host:   10.105.0.56 (ou variável MI_DB_HOST)
+Host:   10.107.0.56 (ou variável MI_DB_HOST)
 Banco:  market_intelligence
 Schema: mi (search_path configurado na role)
 User:   mi_app
@@ -153,7 +153,7 @@ cd /home/mano/projetos/datasul/marketIntelligence
 streamlit run agente.py --server.port 8501 --server.address 0.0.0.0
 ```
 
-**Acesso:** `http://10.105.0.56:8501`
+**Acesso:** `http://10.107.0.56:8501`
 
 **Ticker financeiro:** Yahoo Finance via requests (sem yfinance — incompatível com Python 3.8)
 Ativos: USD/BRL, EUR/BRL, Ouro, Prata, Brent, LME Cobre, LME Alumínio, LME Zinco, IBOV, S&P 500, Nasdaq
@@ -161,7 +161,7 @@ Ativos: USD/BRL, EUR/BRL, Ouro, Prata, Brent, LME Cobre, LME Alumínio, LME Zinc
 ## Variáveis de ambiente (.env)
 
 ```
-MI_DB_HOST=10.105.0.56
+MI_DB_HOST=10.107.0.56
 MI_DB_PORT=5432
 MI_DB_NAME=market_intelligence
 MI_DB_USER=mi_app

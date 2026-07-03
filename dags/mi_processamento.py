@@ -1,10 +1,10 @@
 """
-DAG: mi_processamento
+DAG: nexus.marketintelligence.processamento
 Descricao: Enriquecimento dos artigos coletados via API Claude (classificacao,
            resumo, entidades) e geracao de embeddings via OpenAI.
-Disparo: automatico pelo mi_coleta via TriggerDagRunOperator (sem schedule proprio)
+Disparo: automatico pelo nexus.marketintelligence.coleta via TriggerDagRunOperator (sem schedule proprio)
          Tambem pode ser disparado manualmente pela interface do Airflow.
-Nas segundas-feiras, ao terminar, dispara automaticamente mi_powerpoint.
+Nas segundas-feiras, ao terminar, dispara automaticamente nexus.marketintelligence.powerpoint.
 Compativel com Python 3.8+
 """
 
@@ -45,7 +45,7 @@ def _registrar_log(task_id: str, status: str, qtd: int, erro: str):
                         (dag_id, status, qtd_novos, erro, finalizado_em)
                     VALUES (%s, %s::mi.status_execucao, %s, %s, NOW())
                     """,
-                    (f"mi_processamento.{task_id}", status, qtd, erro),
+                    (f"nexus.marketintelligence.processamento.{task_id}", status, qtd, erro),
                 )
             conn.commit()
     except Exception:
@@ -88,9 +88,9 @@ def deve_disparar_powerpoint(**context) -> bool:
 
 
 with DAG(
-    dag_id="mi_processamento",
+    dag_id="nexus.marketintelligence.processamento",
     description="Market Intelligence -- Processamento e enriquecimento por IA",
-    schedule=None,             # sem schedule proprio -- disparado pelo mi_coleta
+    schedule=None,             # sem schedule proprio -- disparado pelo nexus.marketintelligence.coleta
     start_date=datetime(2026, 3, 23),
     catchup=False,
     max_active_runs=1,
@@ -108,10 +108,10 @@ with DAG(
         python_callable=task_gerar_embeddings,
     )
 
-    # Dispara mi_powerpoint apenas nas segundas-feiras
+    # Dispara nexus.marketintelligence.powerpoint apenas nas segundas-feiras
     trigger_powerpoint = TriggerDagRunOperator(
         task_id="disparar_powerpoint_segunda",
-        trigger_dag_id="mi_powerpoint",
+        trigger_dag_id="nexus.marketintelligence.powerpoint",
         wait_for_completion=False,
         # Condicional: so dispara se for segunda-feira
         trigger_rule="all_success",
