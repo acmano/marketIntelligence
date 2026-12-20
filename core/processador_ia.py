@@ -7,25 +7,16 @@ Implementação da MKI-6.
 Compatível com Python 3.8+
 """
 
-import json
-import os
 from typing import Any, Dict, List, Optional
 
-import anthropic
 from dotenv import load_dotenv
 from loguru import logger
-from tenacity import retry, stop_after_attempt, wait_exponential
+
+from core.provedores_ia import CotaEsgotada, chamar_cadeia
 
 load_dotenv()
 
-_client: Optional[anthropic.Anthropic] = None
-
-
-def _get_client() -> anthropic.Anthropic:
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
-    return _client
+CAMPOS_OBRIGATORIOS = ["categoria", "relevancia_score", "tom", "resumo_pt", "entidades"]
 
 
 PROMPT_SISTEMA = """Você é um analista de inteligência de mercado especializado na indústria de manufatura, 
@@ -63,40 +54,28 @@ Data: {data}
 {texto}"""
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=30))
-def _chamar_claude(titulo: str, fonte: str, data: str, texto: str) -> Dict[str, Any]:
-    """Chama a API Claude e retorna o JSON analisado."""
-    modelo = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+def _validar(resultado: Dict[str, Any]) -> None:
+    for campo in CAMPOS_OBRIGATORIOS:
+        if campo not in resultado:
+            raise ValueError(f"Campo '{campo}' ausente na resposta da IA")
 
+
+def _chamar_ia(titulo: str, fonte: str, data: str, texto: str):
+    """Classifica via cadeia de provedores. Retorna (json, 'provedor:modelo')."""
     prompt = PROMPT_ANALISE.format(
         titulo=titulo,
         fonte=fonte,
         data=data,
         texto=texto[:3000],  # limita para economizar tokens
     )
-
-    msg = _get_client().messages.create(
-        model=modelo,
-        max_tokens=int(os.getenv("ANTHROPIC_MAX_TOKENS", 1024)),
-        system=PROMPT_SISTEMA,
-        messages=[{"role": "user", "content": prompt}],
-    )
-
-    conteudo = msg.content[0].text.strip()
-
-    # Remove markdown code blocks se o modelo os incluir
-    if conteudo.startswith("```"):
-        conteudo = conteudo.split("```")[1]
-        if conteudo.startswith("json"):
-            conteudo = conteudo[4:]
-
-    return json.loads(conteudo)
+    return chamar_cadeia(PROMPT_SISTEMA, prompt, validar=_validar)
 
 
 def processar_artigo(artigo: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
     Processa um único artigo e retorna o resultado enriquecido.
-    Retorna None se o processamento falhar.
+    Retorna None se o processamento falhar. Propaga CotaEsgotada (todos os
+    provedores devolveram 429), para o lote parar.
     """
     artigo_id = artigo["id"]
     titulo = artigo["titulo"]
@@ -105,18 +84,14 @@ def processar_artigo(artigo: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     texto = artigo.get("texto_bruto") or titulo  # usa título se não houver texto
 
     try:
-        resultado = _chamar_claude(titulo, fonte_nome, data, texto)
-
-        # Valida campos obrigatórios
-        campos = ["categoria", "relevancia_score", "tom", "resumo_pt", "entidades"]
-        for campo in campos:
-            if campo not in resultado:
-                raise ValueError(f"Campo '{campo}' ausente na resposta da IA")
-
+        resultado, modelo_ia = _chamar_ia(titulo, fonte_nome, data, texto)
+        _validar(resultado)
         resultado["artigo_id"] = artigo_id
-        resultado["modelo_ia"] = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+        resultado["modelo_ia"] = modelo_ia
         return resultado
 
+    except CotaEsgotada:
+        raise  # o lote decide parar
     except Exception as e:
         logger.error(f"Erro ao processar artigo {artigo_id} '{titulo[:50]}': {e}")
         return None
@@ -131,7 +106,15 @@ def processar_lote(artigos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
     for i, artigo in enumerate(artigos, 1):
         logger.info(f"Processando {i}/{total}: {artigo['titulo'][:60]}...")
-        resultado = processar_artigo(artigo)
+        try:
+            resultado = processar_artigo(artigo)
+        except CotaEsgotada as e:
+            pendentes = total - i + 1
+            logger.warning(
+                f"Cota de IA esgotada (429 em todos os provedores): lote interrompido; "
+                f"{pendentes} artigo(s) ficam para a próxima execução. {e}"
+            )
+            break
         if resultado:
             resultados.append(resultado)
 

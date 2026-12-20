@@ -113,6 +113,12 @@ REINDEX INDEX idx_mi_embeddings_hnsw;
 4. Reinicie os workers do Airflow: `systemctl restart airflow-worker`
 5. Revogue a chave antiga no console
 
+### Groq / OpenRouter (cadeia de IA gratuita)
+1. Crie a chave no console do provedor e grave em `GROQ_API_KEY` / `OPENROUTER_API_KEY` no `.env` do servidor
+2. Ative com `MI_IA_PROVEDORES=groq,openrouter,anthropic` (remova `anthropic` para não gastar Claude)
+3. A DAG lê o `.env` a cada execução; não precisa reiniciar o worker
+4. Lote com log "Cota de IA esgotada" = limite diário atingido; os artigos restantes são processados na próxima execução
+
 ### OpenAI (Embeddings)
 1. Acesse https://platform.openai.com → API Keys
 2. Mesmo processo acima para `OPENAI_API_KEY`

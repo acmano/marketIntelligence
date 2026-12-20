@@ -44,10 +44,20 @@
 
 ### 2. Processamento (DAG: mi_processamento)
 - Busca artigos com `processado = FALSE`
-- Envia para API Claude em lotes (batch de 10)
-- Claude retorna: categoria, score, tom, entidades, resumo_pt
+- Envia para a cadeia de provedores de IA (`core/provedores_ia.py`; padrão Anthropic/Claude, ver "Provedor de IA" abaixo)
+- A IA retorna: categoria, score, tom, entidades, resumo_pt
 - Salva em `mi_artigos_processados` e marca `mi_artigos.processado = TRUE`
 - Para artigos com score >= 4: gera embedding via OpenAI e salva em `mi_embeddings`
+
+#### Provedor de IA (classificação)
+- `MI_IA_PROVEDORES` (padrão `anthropic`) define a ordem da cadeia, ex.: `groq,openrouter,anthropic`.
+  Provedor sem chave é ignorado; em 429, 5xx, timeout ou JSON inválido passa ao próximo.
+- Groq e OpenRouter usam API OpenAI-compatível com o modelo `MI_IA_MODELO` (padrão `openai/gpt-oss-20b`,
+  diferente do `gpt-oss-120b` do Nexus para não disputar a cota diária) e esforço de raciocínio baixo.
+  `MI_IA_INTERVALO_MIN_MS` (padrão 2500) espaça as chamadas para respeitar o limite por minuto.
+- `mi.artigos_processados.modelo_ia` grava `provedor:modelo` de quem respondeu (ex.: `groq:openai/gpt-oss-20b`).
+- Se todos os provedores devolverem 429 (cota do dia), o lote para, salva o que já classificou e registra no log
+  quantos artigos ficaram; eles seguem `processado = FALSE` e entram na próxima execução.
 
 ### 3. Relatório Semanal (DAG: mi_powerpoint)
 - Seleciona artigos da semana com score >= 7

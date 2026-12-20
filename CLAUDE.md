@@ -49,6 +49,7 @@ marketIntelligence/
 │   ├── db.py               # Pool de conexões PostgreSQL
 │   ├── fontes_repo.py      # Lookup de fontes por slug (sem hardcode)
 │   ├── artigos_repo.py     # CRUD de artigos
+│   ├── provedores_ia.py    # Cadeia de provedores de IA (anthropic/groq/openrouter)
 │   ├── processados_repo.py # Persistência dos resultados da IA
 │   ├── processador_ia.py   # Pipeline Claude API (classificação, resumo, entidades)
 │   ├── embeddings_repo.py  # CRUD de embeddings
@@ -168,6 +169,10 @@ MI_DB_USER=mi_app
 MI_DB_PASSWORD=...
 ANTHROPIC_API_KEY=...
 ANTHROPIC_MODEL=claude-sonnet-4-5
+MI_IA_PROVEDORES=anthropic        # opcional: groq,openrouter,anthropic
+MI_IA_MODELO=openai/gpt-oss-20b   # modelo dos provedores groq/openrouter
+GROQ_API_KEY=...
+OPENROUTER_API_KEY=...
 OPENAI_API_KEY=...
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 MI_SCORE_MIN_EMBEDDING=4
