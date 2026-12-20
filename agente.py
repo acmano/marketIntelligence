@@ -339,7 +339,7 @@ def gerar_resposta(pergunta, artigos, historico, modo_preditivo=False):
         "content": f"Contexto:\n{montar_contexto(artigos)}\n\n---\nPergunta: {pergunta}"
     })
     resp = cliente.messages.create(
-        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5"),
+        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
         max_tokens=int(os.getenv("ANTHROPIC_MAX_TOKENS", 2048)),
         system=sistema,
         messages=mensagens,

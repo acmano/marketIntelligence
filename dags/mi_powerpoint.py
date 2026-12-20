@@ -73,7 +73,7 @@ def _gerar_conteudo(artigos: List[Dict], tipo: str) -> str:
         "preditivo":  f"Analise preditiva em portugues para as proximas 2-4 semanas para a Lorenzetti:\n{contexto}",
     }
     resp = cliente.messages.create(
-        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5"),
+        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
         max_tokens=1024,
         messages=[{"role": "user", "content": prompts[tipo]}],
     )

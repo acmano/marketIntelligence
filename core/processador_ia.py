@@ -66,7 +66,7 @@ Data: {data}
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=30))
 def _chamar_claude(titulo: str, fonte: str, data: str, texto: str) -> Dict[str, Any]:
     """Chama a API Claude e retorna o JSON analisado."""
-    modelo = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+    modelo = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 
     prompt = PROMPT_ANALISE.format(
         titulo=titulo,
@@ -114,7 +114,7 @@ def processar_artigo(artigo: Dict[str, Any]) -> Optional[Dict[str, Any]]:
                 raise ValueError(f"Campo '{campo}' ausente na resposta da IA")
 
         resultado["artigo_id"] = artigo_id
-        resultado["modelo_ia"] = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+        resultado["modelo_ia"] = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
         return resultado
 
     except Exception as e:
