@@ -1,152 +1,98 @@
 # Market Intelligence — Assessoria à Alta Direção
 
-> Plataforma de coleta, processamento e entrega de inteligência de mercado com IA.
-> Lorenzetti S.A. — Departamento de TI/Sistemas
+Plataforma da Lorenzetti S.A. (TI/Sistemas) que coleta notícias de mercado, enriquece cada uma com IA (categoria, relevância,
+tom, resumo em português) e entrega o resultado de três formas: um relatório semanal em PowerPoint, um agente conversacional
+com busca semântica (RAG) e telas de leitura no Nexus.
 
----
+> Este README descreve o sistema **como está hoje** (verificado em 20/12/2026), não o plano de março. Documentos irmãos:
+> [arquitetura](docs/architecture.md) · [runbook operacional](docs/runbook.md) · [guia do usuário](docs/guia-usuario.md) ·
+> [custos](docs/custos.md) · [decisões (ADR)](docs/adr/README.md).
 
-## Visão Geral
+## Entregas hoje
 
-Sistema contínuo de monitoramento de notícias relevantes para dois eixos estratégicos da Lorenzetti:
-
-- **Matérias-primas plásticas** (PP, Nylon, ABS) — preços, disponibilidade, geopolítica de produtores
-- **Mercados de exportação** — demanda, regulação e concorrência nos países importadores
-
-### Entregas
-
-| Entrega | Descrição | Frequência |
+| Entrega | Onde roda | Estado |
 |---|---|---|
-| PowerPoint semanal | Relatório curado por IA com top notícias e análise preditiva | Toda segunda-feira às 07h |
-| Agente conversacional | Interface de perguntas em linguagem natural com RAG | Sob demanda (Streamlit → Nexus) |
+| Coleta diária (9 fontes ativas) | Airflow, DAG `nexus.marketintelligence.coleta`, 06h (BRT) | Ativa |
+| Processamento por IA + embeddings | Airflow, DAG `nexus.marketintelligence.processamento` | **Pausada** desde 19/12 (ver runbook, incidente) |
+| Relatório semanal PowerPoint | Airflow, DAG `nexus.marketintelligence.powerpoint` | Disparada pela de processamento |
+| Agente Streamlit (MVP) | serviço systemd `marketIntelligence`, porta 8501 | Em execução (cópia em `/opt/projetos/marketIntelligence`) |
+| Chat, Notícias e Relatórios no Nexus | `nexusApi` (`/api/v1/market-intelligence/*`) + programas `NXIMCH0010`, `NXIMNT0010`, `NXIMRL0010` | Em produção (MKI-17, MKI-18) |
 
----
-
-## Arquitetura
+## Arquitetura em uma figura
 
 ```
-Fontes (RSS/APIs/Scrapers)
+Fontes (RSS / Google News RSS / API)
         │
         ▼
-[DAG: mi_coleta] ── Airflow ──▶ PostgreSQL (mi_artigos)
-        │
+ DAG coleta ──▶ PostgreSQL  banco market_intelligence, schema mi
+        │            fontes · artigos · artigos_processados · embeddings (pgvector) · execucoes_log
         ▼
-[DAG: mi_processamento] ── API Claude ──▶ PostgreSQL (mi_artigos_processados)
-        │                                         │
-        ▼                                         ▼
-[DAG: mi_powerpoint]                    pgvector (mi_embeddings)
-        │                                         │
-        ▼                                         ▼
-  E-mail (.pptx)                     Agente RAG (Streamlit → Nexus)
+ DAG processamento ── IA (Claude) ──▶ artigos_processados
+        │  └─ gerar_embeddings (OpenAI, 1536d) ──▶ mi.embeddings (índice HNSW)
+        ▼
+ DAG powerpoint ──▶ .pptx (pasta output/) + e-mail
+
+ Leitura:  Streamlit (MVP, porta 8501)   ─┐
+           nexusApi /market-intelligence ─┴─▶ lê mi.v_artigos_completos
+                                              (o chat usa índice em memória com modelo local de 384 dimensões)
 ```
 
----
+O chat do Nexus **não** usa `mi.embeddings` (ver [ADR-003](docs/adr/ADR-003-dois-espacos-de-vetores.md)).
 
-## Stack Tecnológica
+## Estrutura do repositório
 
-| Camada | Tecnologia |
+```
+agente.py              Agente Streamlit (chat + gestão de fontes + ticker financeiro)
+testar_powerpoint.py   Gera um PPTX de teste
+core/                  Repositórios e pipelines (db, artigos, processados, embeddings, processador_ia, gerador_pptx)
+scrapers/              Coleta: RssGenericScraper + scrapers de API (World Bank, TradeMap: stubs)
+embeddings/            Cliente de embeddings (OpenAI)
+dags/                  mi_coleta.py, mi_processamento.py, mi_powerpoint.py (dag_id nexus.marketintelligence.*)
+migrations/            000 a 003: banco, schema, seed das fontes, autenticação RSS
+docs/                  Esta documentação
+output/                PPTX gerados (fora do git)
+```
+
+## Dependências
+
+Python **3.8** no servidor: usar `Optional[X]`, `Dict`, `List` de `typing`; nada de emoji em `.py`.
+Pacotes em `requirements.txt` (feedparser, requests, beautifulsoup4, lxml, psycopg2-binary, anthropic, openai, python-pptx,
+streamlit, python-dotenv, tenacity, loguru). Infraestrutura: Apache Airflow 2.10 (`/opt/airflow-prod`), PostgreSQL 12
+com a extensão pgvector 0.7.4 (cluster compartilhado com o Nexus) e SMTP para o e-mail do relatório.
+
+## Variáveis de ambiente (só os nomes; valores nunca vão para o git)
+
+O `.env` fica na raiz do repositório no servidor; `.env.example` é o modelo. As DAGs e o serviço Streamlit leem o mesmo arquivo.
+
+| Grupo | Variáveis |
 |---|---|
-| Orquestração | Apache Airflow |
-| Coleta | Python + feedparser + requests + BeautifulSoup4 |
-| Armazenamento | PostgreSQL + extensão pgvector |
-| Inteligência Artificial | API Claude — Anthropic (claude-sonnet-4-5) |
-| Embeddings | OpenAI text-embedding-3-small |
-| Relatório Semanal | python-pptx |
-| Agente MVP | Streamlit |
-| Agente Final | React (módulo Nexus) + lordtsapi |
+| Banco | `MI_DB_HOST`, `MI_DB_PORT`, `MI_DB_NAME`, `MI_DB_USER`, `MI_DB_PASSWORD` |
+| IA (Claude) | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, `ANTHROPIC_MAX_TOKENS` |
+| Embeddings | `OPENAI_API_KEY`, `OPENAI_EMBEDDING_MODEL` |
+| E-mail do relatório | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `PPTX_RECIPIENTS` |
+| Regras de negócio | `MI_SCORE_MIN_EMBEDDING`, `MI_SCORE_MIN_PPTX`, `MI_MAX_ARTIGOS_POR_FONTE`, `MI_EMBEDDING_DIAS_MAX` |
+| Raiz do projeto nas DAGs | `MI_PROJECT_ROOT` (opcional; padrão `/home/mano/projetos/datasul/marketIntelligence`) |
+| Provedor de IA configurável (**em revisão**) | `MI_IA_PROVEDORES`, `MI_IA_MODELO`, `MI_IA_INTERVALO_MIN_MS`, `MI_IA_TIMEOUT_MS`, `MI_IA_MAX_TOKENS`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` |
 
----
+Do lado do `nexusApi` (chat e leitura): `MI_CHAT_LIMITE_HORA`, `MI_CHAT_TOP_K`, `MI_CHAT_LIMIAR_SIMILARIDADE`,
+`MI_CHAT_RELEVANCIA_MINIMA`, `MI_CHAT_DIAS_PADRAO`, `MI_CHAT_MAX_ARTIGOS_INDICE`, `MI_CHAT_REFRESH_MS`, `MI_CHAT_MAX_TOKENS`,
+`MI_EMBEDDINGS_CACHE_PATH`, `MI_RELATORIOS_DIR` (pasta dos `.pptx`, visível à API) e a cadeia `IA_*` da API.
 
-## Estrutura do Repositório
+## Provedor de IA configurável (em revisão)
 
-```
-marketIntelligence/
-├── dags/                   # DAGs do Apache Airflow
-│   ├── mi_coleta.py        # Coleta diária de notícias (06h)
-│   ├── mi_processamento.py # Enriquecimento por IA (classificação, resumo, embeddings)
-│   └── mi_powerpoint.py    # Geração e envio do PowerPoint semanal (segunda 07h)
-├── scrapers/               # Módulos de coleta por fonte
-│   ├── base_scraper.py     # Classe base com interface comum
-│   ├── reuters.py
-│   ├── icis.py
-│   ├── plastics_news.py
-│   ├── world_bank.py
-│   ├── trademap.py
-│   ├── bloomberg.py
-│   ├── financial_times.py
-│   ├── abiplast.py
-│   └── abiquim.py
-├── embeddings/             # Pipeline de geração de vetores
-│   └── generator.py
-├── migrations/             # Scripts SQL versionados
-│   ├── 001_create_schema.sql
-│   └── 002_seed_fontes.sql
-├── docs/                   # Documentação técnica
-│   ├── architecture.md
-│   └── runbook.md
-├── tests/                  # Testes unitários e de integração
-├── .env.example            # Variáveis de ambiente necessárias
-├── .gitignore
-├── requirements.txt
-└── README.md               # Este arquivo
-```
+A branch `feat/mi-provedor-ia-configuravel`, ainda **não** mesclada, troca a chamada direta ao Claude por uma cadeia de
+provedores (`core/provedores_ia.py`): `MI_IA_PROVEDORES` define a ordem (ex.: `groq,openrouter,anthropic`); provedor sem chave
+é ignorado; em 429, 5xx, timeout ou JSON inválido passa ao próximo; cota esgotada interrompe o lote sem perder o que já foi
+classificado. **O padrão não muda: sem a variável, só a Anthropic (Claude) é usada.** Enquanto a branch não for mesclada,
+nada disso vale em produção.
 
----
+## Banco de dados
 
-## Configuração
-
-### 1. Variáveis de ambiente
-
-Copie `.env.example` para `.env` e preencha:
-
-```bash
-cp .env.example .env
-```
-
-### 2. Instalar dependências Python
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Aplicar migrations no PostgreSQL
-
-```bash
-psql -U <usuario> -d <banco> -f migrations/001_create_schema.sql
-psql -U <usuario> -d <banco> -f migrations/002_seed_fontes.sql
-```
-
-### 4. Copiar DAGs para o Airflow
-
-```bash
-cp dags/*.py $AIRFLOW_HOME/dags/
-```
-
----
-
-## Roadmap
-
-| Fase | Período | Marco |
-|---|---|---|
-| Fase 1 — Infraestrutura e Coleta | Semanas 1–2 | Primeiro lote de artigos coletados |
-| Fase 2 — Pipeline de IA | Semanas 3–4 | Base de dados enriquecida |
-| Fase 3 — MVP | Semana 5 | MVP validado com usuários |
-| Fase 4 — Refinamento | Semanas 6–7 | Sistema estável em produção |
-| Fase 5 — Nexus | Semanas 8–11 | Versão final no Nexus |
-
----
-
-## Custo Operacional Estimado
-
-| Item | Custo |
-|---|---|
-| API Claude (Anthropic) | US$ 50–200/mês |
-| Embeddings (OpenAI) | US$ 1–5/mês |
-| Infraestrutura | R$ 0 (servidores existentes) |
-| **Total** | **~US$ 100–200/mês** |
-
----
+Banco `market_intelligence`, schema `mi`, role `mi_app`. Tabelas: `fontes`, `artigos`, `artigos_processados` (1:1),
+`embeddings` (vetor de 1536 dimensões, índice HNSW `idx_embeddings_hnsw`, cosseno), `execucoes_log`. Views: `v_artigos_completos`,
+`v_saude_coleta`. Função: `buscar_similares(vetor, top_k, categoria, score_min, dias_max)`.
+Regras de código: fonte sempre resolvida por `slug`; scrapers não escrevem SQL (tudo passa por `core/*_repo.py`).
 
 ## Contato
 
-**Responsável:** Antonio Carlos Mano — TI/Sistemas  
-**Projeto Linear:** [Market Intelligence — MKI](https://linear.app/nexusbymano/project/market-intelligence-assessoria-a-alta-direcao-cf46176dae88)
+Responsável: Antonio Carlos Mano, TI/Sistemas. Projeto Linear: Market Intelligence (prefixo MKI).
