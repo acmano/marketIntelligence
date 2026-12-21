@@ -115,7 +115,7 @@ REINDEX INDEX idx_mi_embeddings_hnsw;
 
 ### Groq / OpenRouter (cadeia de IA gratuita)
 1. Crie a chave no console do provedor e grave em `GROQ_API_KEY` / `OPENROUTER_API_KEY` no `.env` do servidor
-2. Ative com `MI_IA_PROVEDORES=groq,openrouter,anthropic` (remova `anthropic` para não gastar Claude)
+2. O padrão já é `groq,openrouter` (gratuitos). Não inclua `anthropic`: é pago
 3. A DAG lê o `.env` a cada execução; não precisa reiniciar o worker
 4. Lote com log "Cota de IA esgotada" = limite diário atingido; os artigos restantes são processados na próxima execução
 

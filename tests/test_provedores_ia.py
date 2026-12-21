@@ -40,7 +40,8 @@ class _ClienteFalso:
         return _MsgFalsa(self._texto)
 
 
-def test_padrao_e_anthropic_com_modelo_do_env(monkeypatch):
+def test_anthropic_explicito_com_modelo_do_env(monkeypatch):
+    monkeypatch.setenv("MI_IA_PROVEDORES", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     monkeypatch.setenv("ANTHROPIC_MODEL", "claude-x")
     cli = _ClienteFalso(json.dumps(OK))
@@ -55,6 +56,7 @@ def test_padrao_e_anthropic_com_modelo_do_env(monkeypatch):
 
 
 def test_anthropic_modelo_padrao(monkeypatch):
+    monkeypatch.setenv("MI_IA_PROVEDORES", "anthropic")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     monkeypatch.setattr(pia, "_get_client_anthropic", lambda: _ClienteFalso(json.dumps(OK)))
     assert pia.chamar_cadeia("S", "U")[1] == "anthropic:claude-sonnet-5-5"
@@ -66,7 +68,7 @@ def test_groq_formato_da_chamada_e_modelo_gravado(monkeypatch):
     responses.add(responses.POST, GROQ, json=_resp(json.dumps(OK)))
     dados, modelo = pia.chamar_cadeia("SYS", "USR")
     assert dados == OK
-    assert modelo == "groq:openai/gpt-oss-20b"
+    assert modelo == "groq:openai/gpt-oss-120b"
     c = responses.calls[0]
     corpo = _corpo(c)
     assert c.request.headers["Authorization"] == "Bearer gk"
@@ -105,7 +107,7 @@ def test_cadeia_groq_429_passa_ao_openrouter(monkeypatch):
     responses.add(responses.POST, OPENROUTER, json=_resp(json.dumps(OK)))
     dados, modelo = pia.chamar_cadeia("S", "U")
     assert dados == OK
-    assert modelo == "openrouter:openai/gpt-oss-20b"
+    assert modelo == "openrouter:openai/gpt-oss-120b"
     assert len(responses.calls) == 2
 
 
@@ -210,5 +212,12 @@ def test_intervalo_minimo_entre_chamadas(monkeypatch):
 
 
 def test_ler_nomes_padrao_normaliza_e_deduplica():
-    assert pia.ler_nomes({}) == ["anthropic"]
+    assert pia.ler_nomes({}) == ["groq", "openrouter"]
     assert pia.ler_nomes({"MI_IA_PROVEDORES": " Groq, groq ,OpenRouter,,"}) == ["groq", "openrouter"]
+
+
+def test_padrao_e_gratuito_nunca_anthropic(monkeypatch):
+    monkeypatch.delenv("MI_IA_PROVEDORES", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    assert "anthropic" not in pia.ler_nomes({})
+    assert pia.MODELO_PADRAO == "openai/gpt-oss-120b"

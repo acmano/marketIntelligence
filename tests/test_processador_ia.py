@@ -28,7 +28,7 @@ def test_modelo_ia_e_provedor_e_modelo_de_quem_respondeu(monkeypatch):
     responses.add(responses.POST, GROQ, status=429)
     responses.add(responses.POST, OPENROUTER, json=_resp(COMPLETO))
     r = proc.processar_artigo(_art(1))
-    assert r["modelo_ia"] == "openrouter:openai/gpt-oss-20b"
+    assert r["modelo_ia"] == "openrouter:openai/gpt-oss-120b"
     assert r["artigo_id"] == 1
 
 

@@ -50,12 +50,12 @@
 - Para artigos com score >= 4: gera embedding via OpenAI e salva em `mi_embeddings`
 
 #### Provedor de IA (classificação)
-- `MI_IA_PROVEDORES` (padrão `anthropic`) define a ordem da cadeia, ex.: `groq,openrouter,anthropic`.
+- `MI_IA_PROVEDORES` (padrão `groq,openrouter`, ambos gratuitos) define a ordem da cadeia. A Anthropic é paga e só entra se listada.
   Provedor sem chave é ignorado; em 429, 5xx, timeout ou JSON inválido passa ao próximo.
-- Groq e OpenRouter usam API OpenAI-compatível com o modelo `MI_IA_MODELO` (padrão `openai/gpt-oss-20b`,
+- Groq e OpenRouter usam API OpenAI-compatível com o modelo `MI_IA_MODELO` (padrão `openai/gpt-oss-120b`,
   diferente do `gpt-oss-120b` do Nexus para não disputar a cota diária) e esforço de raciocínio baixo.
   `MI_IA_INTERVALO_MIN_MS` (padrão 2500) espaça as chamadas para respeitar o limite por minuto.
-- `mi.artigos_processados.modelo_ia` grava `provedor:modelo` de quem respondeu (ex.: `groq:openai/gpt-oss-20b`).
+- `mi.artigos_processados.modelo_ia` grava `provedor:modelo` de quem respondeu (ex.: `groq:openai/gpt-oss-120b`).
 - Se todos os provedores devolverem 429 (cota do dia), o lote para, salva o que já classificou e registra no log
   quantos artigos ficaram; eles seguem `processado = FALSE` e entram na próxima execução.
 

@@ -6,8 +6,8 @@ configurada; em 429, 5xx, timeout, rede, resposta vazia ou JSON inválido passa 
 próximo. Provedor sem chave é ignorado.
 
 Variáveis de ambiente (apenas nomes; valores só no .env do servidor):
-- MI_IA_PROVEDORES        ordem da cadeia (padrão "anthropic"), ex.: "groq,openrouter,anthropic"
-- MI_IA_MODELO            modelo dos provedores OpenAI-compatíveis (padrão "openai/gpt-oss-20b")
+- MI_IA_PROVEDORES        ordem da cadeia (padrão "groq,openrouter", ambos gratuitos; "anthropic" só se pedido explicitamente, é pago)
+- MI_IA_MODELO            modelo dos provedores OpenAI-compatíveis (padrão "openai/gpt-oss-120b", o mesmo do Nexus)
 - MI_IA_INTERVALO_MIN_MS  intervalo mínimo entre chamadas aos provedores gratuitos (padrão 2500)
 - MI_IA_TIMEOUT_MS        timeout por chamada HTTP (padrão 30000)
 - MI_IA_MAX_TOKENS        limite de tokens de saída dos provedores OpenAI-compatíveis (padrão 2048)
@@ -24,8 +24,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 import requests
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-PROVEDORES_PADRAO = "anthropic"
-MODELO_PADRAO = "openai/gpt-oss-20b"
+PROVEDORES_PADRAO = "groq,openrouter"
+MODELO_PADRAO = "openai/gpt-oss-120b"
 MODELO_ANTHROPIC_PADRAO = "claude-sonnet-5-5"
 INTERVALO_PADRAO_MS = 2500
 TIMEOUT_PADRAO_MS = 30000
