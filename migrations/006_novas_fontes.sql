@@ -7,7 +7,9 @@
 -- fonte: tipo 'rss' + url_rss e o RssGenericScraper atende. Agencia Brasil e InfoMoney sao
 -- generalistas: o filtro por palavras-chave esta em scrapers/filtros_fontes.py (por slug).
 --
--- So INSERT; nada existente e alterado. Idempotente (ON CONFLICT (slug) DO NOTHING).
+-- ABIQUIM e ABIPLAST (ja cadastradas, via Google Noticias) passam ao feed direto na MESMA linha
+-- (mesmo slug: o historico fica). O repositorio de artigos nao duplica a materia ja coletada
+-- pelo link do Google (core/queries/artigos_inserir-filtro.sql). Idempotente.
 --
 -- EXECUTAR (acao do usuario; nada aqui foi aplicado):
 --   psql -h 10.107.0.56 -U postgres -d market_intelligence -v ON_ERROR_STOP=1 -1 -f /home/mano/projetos/datasul/marketIntelligence/migrations/006_novas_fontes.sql
@@ -32,5 +34,11 @@ INSERT INTO mi.fontes (nome, slug, url_base, url_rss, tipo, categoria, ativa) VA
 ('Agencia Brasil - Economia', 'agencia-brasil-economia', 'https://agenciabrasil.ebc.com.br/economia', 'https://agenciabrasil.ebc.com.br/rss/economia/feed.xml', 'rss', 'setor_nacional', TRUE),
 ('InfoMoney', 'infomoney-mercados', 'https://www.infomoney.com.br', 'https://www.infomoney.com.br/feed', 'rss', 'setor_nacional', TRUE)
 ON CONFLICT (slug) DO NOTHING;
+
+UPDATE mi.fontes SET url_rss = 'https://abiquim.org.br/noticias/feed/'
+WHERE  slug = 'abiquim' AND url_rss IS DISTINCT FROM 'https://abiquim.org.br/noticias/feed/';
+
+UPDATE mi.fontes SET url_rss = 'https://www.abiplast.org.br/noticias/feed/'
+WHERE  slug = 'abiplast' AND url_rss IS DISTINCT FROM 'https://www.abiplast.org.br/noticias/feed/';
 
 COMMIT;

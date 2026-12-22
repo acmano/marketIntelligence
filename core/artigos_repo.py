@@ -28,7 +28,8 @@ class ArtigoNovo:
 
 def salvar_artigos(artigos: list[ArtigoNovo]) -> int:
     """
-    Persiste lista de artigos ignorando duplicatas (conflito em url).
+    Persiste lista de artigos ignorando duplicatas: mesma url, ou a materia que ja veio pelo
+    link do Google Noticias (mesma fonte; url real ou titulo iguais) quando o feed passa a ser direto.
     Retorna quantidade de artigos efetivamente inseridos.
     """
     if not artigos:
@@ -38,14 +39,10 @@ def salvar_artigos(artigos: list[ArtigoNovo]) -> int:
     with get_conn() as conn:
         with conn.cursor() as cur:
             for a in artigos:
-                cur.execute(
-                    """
-                    INSERT INTO mi.artigos (fonte_id, titulo, url, texto_bruto, data_publicacao)
-                    VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (url) DO NOTHING
-                    """,
-                    (str(a.fonte_id), a.titulo, a.url, a.texto_bruto, a.data_publicacao),
-                )
+                cur.execute(sql.consulta("artigos_inserir"), {
+                    "fonte_id": str(a.fonte_id), "titulo": a.titulo, "url": a.url,
+                    "texto_bruto": a.texto_bruto, "data_publicacao": a.data_publicacao,
+                })
                 if cur.rowcount > 0:
                     novos += 1
         conn.commit()

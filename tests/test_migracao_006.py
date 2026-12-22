@@ -20,7 +20,7 @@ def test_migracao_insere_13_fontes_rss_idempotente():
     sql = _ler("006_novas_fontes.sql")
     assert len(_linhas()) == 13
     assert "ON CONFLICT (slug) DO NOTHING" in sql
-    assert "DELETE" not in sql and "UPDATE" not in sql and "DROP" not in sql
+    assert "DELETE" not in sql and "DROP" not in sql
     assert sql.strip().endswith("COMMIT;")
 
 
@@ -62,3 +62,12 @@ def test_sql_de_teste_e_somente_leitura():
     assert "FONTES_NOVAS" in sql and "ARTIGOS_TEXTO" in sql
     for proibido in ("UPDATE ", "DELETE ", "DROP ", "INSERT ", "TRUNCATE"):
         assert proibido not in sql
+
+
+def test_abiquim_e_abiplast_trocam_so_o_feed_na_mesma_linha_e_o_rollback_volta():
+    ida, volta = _ler("006_novas_fontes.sql"), _ler("006_novas_fontes_rollback.sql")
+    updates = re.findall(r"UPDATE mi\.fontes SET (\w+) = '([^']+)'\s+WHERE\s+slug = '(\w+)'", ida)
+    assert [(c, u) for c, _, u in updates] == [("url_rss", "abiquim"), ("url_rss", "abiplast")]
+    for _, url, slug in updates:
+        assert "news.google.com" not in url
+        assert "site:%s.org.br" % slug in volta

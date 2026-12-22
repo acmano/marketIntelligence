@@ -16,4 +16,10 @@ DELETE FROM mi.fontes f
 WHERE f.slug IN ('abal', 'brasil-mineral', 'portos-e-navios', 'plastico-moderno', 'mining-copper', 'mining-aluminum', 'mining-iron-ore', 'copper-alliance', 'chemengonline', 'plastics-engineering', 'packaging-dive', 'agencia-brasil-economia', 'infomoney-mercados')
   AND NOT EXISTS (SELECT 1 FROM mi.artigos a WHERE a.fonte_id = f.id);
 
+UPDATE mi.fontes SET url_rss = 'https://news.google.com/rss/search?q=site:abiquim.org.br&hl=pt-BR&gl=BR&ceid=BR:pt-419'
+WHERE  slug = 'abiquim';
+
+UPDATE mi.fontes SET url_rss = 'https://news.google.com/rss/search?q=site:abiplast.org.br&hl=pt-BR&gl=BR&ceid=BR:pt-419'
+WHERE  slug = 'abiplast';
+
 COMMIT;

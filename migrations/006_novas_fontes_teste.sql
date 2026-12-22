@@ -27,3 +27,8 @@ JOIN   mi.artigos a ON a.fonte_id = f.id
 JOIN   mi.artigos_texto t ON t.artigo_id = a.id
 WHERE  f.slug IN ('abal', 'brasil-mineral', 'portos-e-navios', 'plastico-moderno', 'mining-copper', 'mining-aluminum', 'mining-iron-ore', 'copper-alliance', 'chemengonline', 'plastics-engineering', 'packaging-dive', 'agencia-brasil-economia', 'infomoney-mercados')
 GROUP  BY f.slug, t.status ORDER BY f.slug, t.status;
+
+-- 5. ABIQUIM e ABIPLAST no feed direto (esperado: 2)
+SELECT COUNT(*) AS feeds_diretos
+FROM   mi.fontes
+WHERE  slug IN ('abiquim', 'abiplast') AND url_rss LIKE '%/noticias/feed/';
