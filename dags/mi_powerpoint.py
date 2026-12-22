@@ -3,16 +3,13 @@ DAG: nexus.marketintelligence.powerpoint
 Descricao: Geracao automatica do relatorio PowerPoint semanal e envio por email.
 Disparo: automatico pelo nexus.marketintelligence.processamento nas segundas-feiras
          Tambem pode ser disparado manualmente pela interface do Airflow.
+Destinatarios: cadastro de alertas MI_RELATORIO_SEMANAL (core/envio_relatorio.py); sem PPTX_RECIPIENTS.
 Compativel com Python 3.8+
 """
 
 import os
 import sys
-import smtplib
 from datetime import datetime, timedelta
-from email.mime.application import MIMEApplication
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from typing import List, Dict, Any
 
 from airflow import DAG
@@ -117,34 +114,13 @@ def task_gerar_powerpoint(**context):
 
 
 def task_enviar_email(**context):
-    from loguru import logger
+    """Envia o PPTX a quem o cadastro de alertas (MI_RELATORIO_SEMANAL) manda; o PPTX sai sempre (MKI-33)."""
+    from core.envio_relatorio import enviar_e_registrar
     ti = context["ti"]
     caminho = ti.xcom_pull(task_ids="gerar_powerpoint")
-    destinatarios_str = os.getenv("PPTX_RECIPIENTS", "")
-    if not destinatarios_str:
-        logger.warning("PPTX_RECIPIENTS nao configurado -- email nao enviado.")
-        return
-    destinatarios = [d.strip() for d in destinatarios_str.split(",") if d.strip()]
-    remetente = os.getenv("SMTP_FROM")
-    semana = datetime.now().strftime("%d/%m/%Y")
-    msg = MIMEMultipart()
-    msg["From"]    = remetente
-    msg["To"]      = ", ".join(destinatarios)
-    msg["Subject"] = f"Market Intelligence -- Relatorio Semanal {semana}"
-    msg.attach(MIMEText(
-        f"Prezados,\n\nSegue o relatorio semanal de Market Intelligence de {semana}.\n\n"
-        f"Atenciosamente,\nSistema Market Intelligence -- TI/Sistemas",
-        "plain", "utf-8"
-    ))
-    with open(caminho, "rb") as f:
-        part = MIMEApplication(f.read(), Name=os.path.basename(caminho))
-    part["Content-Disposition"] = f'attachment; filename="{os.path.basename(caminho)}"'
-    msg.attach(part)
-    with smtplib.SMTP(os.getenv("SMTP_HOST"), int(os.getenv("SMTP_PORT", 587))) as s:
-        s.ehlo(); s.starttls()
-        s.login(os.getenv("SMTP_USER"), os.getenv("SMTP_PASSWORD"))
-        s.sendmail(remetente, destinatarios, msg.as_string())
-    logger.info(f"Email enviado para: {', '.join(destinatarios)}")
+    run_id = context.get("run_id") or "manual"
+    origem = "manual" if str(run_id).startswith("manual__") else "agendada"
+    enviar_e_registrar(caminho, run_id, datetime.now().strftime("%d/%m/%Y"), origem=origem)
 
 
 with DAG(
