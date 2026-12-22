@@ -1,5 +1,5 @@
 """
-Cadeia de provedores de IA da classificação de artigos.
+Cadeia de provedores de IA (classificação, chat do agente e PowerPoint).
 
 Espelha a cadeia do Nexus (nexusApi/src/shared/ia): tenta cada provedor na ordem
 configurada; em 429, 5xx, timeout, rede, resposta vazia ou JSON inválido passa ao
@@ -105,16 +105,21 @@ def limpar_json(conteudo: str) -> Dict[str, Any]:
     return json.loads(conteudo)
 
 
-def _chamar_compativel(nome: str, modelo: str, system: str, user: str,
-                       env: Mapping[str, str]) -> Dict[str, Any]:
+def _chamar_compativel(nome: str, modelo: str, system: str, user: Any,
+                       env: Mapping[str, str], json_mode: bool = True) -> Any:
+    """
+    Chama um provedor OpenAI-compatível. `user` é um texto ou uma lista de mensagens
+    ({"role","content"}, histórico do chat). Modo JSON devolve dict; modo texto, str.
+    """
     cfg = _COMPATIVEIS[nome]
     _aguardar_intervalo(_inteiro(env.get("MI_IA_INTERVALO_MIN_MS"), INTERVALO_PADRAO_MS, 0))
     corpo: Dict[str, Any] = {
         "model": modelo,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "messages": [{"role": "system", "content": system}] + _mensagens(user),
         cfg["campo_max_tokens"]: _inteiro(env.get("MI_IA_MAX_TOKENS"), MAX_TOKENS_PADRAO),
-        "response_format": {"type": "json_object"},
     }
+    if json_mode:
+        corpo["response_format"] = {"type": "json_object"}
     corpo.update(_corpo_extra(nome, modelo))
     timeout = _inteiro(env.get("MI_IA_TIMEOUT_MS"), TIMEOUT_PADRAO_MS) / 1000.0
     try:
@@ -135,7 +140,13 @@ def _chamar_compativel(nome: str, modelo: str, system: str, user: str,
         raise ErroProvedor("%s: resposta fora do formato esperado" % nome)
     if not conteudo or not str(conteudo).strip():
         raise ErroProvedor("%s: conteúdo vazio" % nome)
-    return limpar_json(conteudo)
+    return limpar_json(conteudo) if json_mode else str(conteudo).strip()
+
+
+def _mensagens(user: Any) -> List[Dict[str, str]]:
+    if isinstance(user, str):
+        return [{"role": "user", "content": user}]
+    return [{"role": m["role"], "content": m["content"]} for m in user]
 
 
 def _get_client_anthropic() -> Any:
@@ -147,25 +158,20 @@ def _get_client_anthropic() -> Any:
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=30), reraise=True)
-def _chamar_anthropic(modelo: str, system: str, user: str, env: Mapping[str, str]) -> Dict[str, Any]:
+def _chamar_anthropic(modelo: str, system: str, user: Any, env: Mapping[str, str],
+                      json_mode: bool = True) -> Any:
     msg = _get_client_anthropic().messages.create(
         model=modelo,
         max_tokens=_inteiro(env.get("ANTHROPIC_MAX_TOKENS"), 1024),
         system=system,
-        messages=[{"role": "user", "content": user}],
+        messages=_mensagens(user),
     )
-    return limpar_json(msg.content[0].text)
+    texto = msg.content[0].text
+    return limpar_json(texto) if json_mode else str(texto).strip()
 
 
-def chamar_cadeia(system: str, user: str,
-                  validar: Optional[Callable[[Dict[str, Any]], None]] = None,
-                  env: Optional[Mapping[str, str]] = None) -> Tuple[Dict[str, Any], str]:
-    """
-    Percorre a cadeia e devolve (json, "provedor:modelo") de quem respondeu.
-    `validar` (opcional) levanta exceção se o JSON não tiver os campos exigidos;
-    nesse caso passa ao próximo provedor. Se todos falharem com 429 levanta
-    CotaEsgotada; nos demais casos, ErroProvedor.
-    """
+def _percorrer(system: str, user: Any, validar: Optional[Callable[[Any], None]],
+               env: Optional[Mapping[str, str]], json_mode: bool) -> Tuple[Any, str]:
     env = os.environ if env is None else env
     erros: List[Exception] = []
     for nome in ler_nomes(env):
@@ -173,12 +179,12 @@ def chamar_cadeia(system: str, user: str,
             if not (env.get("ANTHROPIC_API_KEY") or "").strip():
                 continue
             modelo = (env.get("ANTHROPIC_MODEL") or "").strip() or MODELO_ANTHROPIC_PADRAO
-            chamada = lambda m=modelo: _chamar_anthropic(m, system, user, env)  # noqa: E731
+            chamada = lambda m=modelo: _chamar_anthropic(m, system, user, env, json_mode)  # noqa: E731
         elif nome in _COMPATIVEIS:
             if not (env.get(_COMPATIVEIS[nome]["env_chave"]) or "").strip():
                 continue
             modelo = (env.get("MI_IA_MODELO") or "").strip() or MODELO_PADRAO
-            chamada = lambda n=nome, m=modelo: _chamar_compativel(n, m, system, user, env)  # noqa: E731
+            chamada = lambda n=nome, m=modelo: _chamar_compativel(n, m, system, user, env, json_mode)  # noqa: E731
         else:
             continue
         try:
@@ -194,3 +200,25 @@ def chamar_cadeia(system: str, user: str,
     if all(e.status == 429 for e in erros):
         raise CotaEsgotada("; ".join(str(e) for e in erros))
     raise ErroProvedor("; ".join(str(e) for e in erros))
+
+
+def chamar_cadeia(system: str, user: str,
+                  validar: Optional[Callable[[Dict[str, Any]], None]] = None,
+                  env: Optional[Mapping[str, str]] = None) -> Tuple[Dict[str, Any], str]:
+    """
+    Modo JSON: percorre a cadeia e devolve (json, "provedor:modelo") de quem respondeu.
+    `validar` (opcional) levanta exceção se o JSON não tiver os campos exigidos;
+    nesse caso passa ao próximo provedor. Se todos falharem com 429 levanta
+    CotaEsgotada; nos demais casos, ErroProvedor.
+    """
+    return _percorrer(system, user, validar, env, True)
+
+
+def chamar_cadeia_texto(system: str, user: Any,
+                        env: Optional[Mapping[str, str]] = None) -> Tuple[str, str]:
+    """
+    Modo texto livre (chat, PowerPoint): mesma cadeia, mesmos fallbacks e intervalo,
+    sem exigir JSON. `user` é um texto ou a lista de mensagens do histórico.
+    Devolve (texto, "provedor:modelo").
+    """
+    return _percorrer(system, user, None, env, False)

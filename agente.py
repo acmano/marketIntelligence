@@ -19,8 +19,8 @@ from dotenv import load_dotenv
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 load_dotenv()
 
-import anthropic
-from embeddings.generator import gerar_embedding
+from embeddings.generator import gerar_embedding_consulta
+from core.chat_rag import gerar_resposta as _gerar_resposta_ia
 from core.db import get_conn
 from core.fontes_repo import (
     listar_todas, cadastrar_fonte, alternar_ativa,
@@ -268,11 +268,6 @@ def renderizar_ticker():
 
 # ── Backend ───────────────────────────────────────────────────────────────────
 
-@st.cache_resource
-def get_anthropic_client():
-    return anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
-
-
 def _safe(texto):
     if texto is None:
         return None
@@ -282,7 +277,7 @@ def _safe(texto):
 
 
 def buscar_artigos_relevantes(pergunta, top_k=8, categoria=None, dias=90):
-    vetor = gerar_embedding(pergunta)
+    vetor = gerar_embedding_consulta(pergunta)
     with get_conn() as conn:
         with conn.cursor() as cur:
             if categoria:
@@ -315,36 +310,11 @@ def buscar_artigos_relevantes(pergunta, top_k=8, categoria=None, dias=90):
             return result
 
 
-def montar_contexto(artigos):
-    partes = []
-    for i, a in enumerate(artigos, 1):
-        data = a["data_publicacao"].strftime("%d/%m/%Y") if a["data_publicacao"] else "s/d"
-        partes.append(
-            f"[Artigo {i}]\n"
-            f"Fonte: {a['fonte_nome']} | Data: {data} | Categoria: {a['categoria']}\n"
-            f"Titulo: {a['titulo']}\n"
-            f"Resumo: {a['resumo_pt'] or 'Sem resumo disponivel'}\n"
-        )
-    return "\n---\n".join(partes)
-
-
 def gerar_resposta(pergunta, artigos, historico, modo_preditivo=False):
-    cliente = get_anthropic_client()
+    """Chat RAG pela cadeia de IA gratuita (groq -> openrouter); mesmo prompt e contexto de antes."""
     sistema = PROMPT_PREDITIVO if modo_preditivo else PROMPT_SISTEMA
-    mensagens = []
-    for msg in historico[-6:]:
-        mensagens.append({"role": msg["role"], "content": msg["content"]})
-    mensagens.append({
-        "role": "user",
-        "content": f"Contexto:\n{montar_contexto(artigos)}\n\n---\nPergunta: {pergunta}"
-    })
-    resp = cliente.messages.create(
-        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
-        max_tokens=int(os.getenv("ANTHROPIC_MAX_TOKENS", 2048)),
-        system=sistema,
-        messages=mensagens,
-    )
-    return resp.content[0].text
+    texto, _modelo = _gerar_resposta_ia(pergunta, artigos, historico, sistema)
+    return texto
 
 
 def obter_estatisticas():

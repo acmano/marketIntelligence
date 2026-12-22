@@ -30,7 +30,7 @@ Fontes (RSS/APIs/Scrapers)
 [DAG: mi_coleta] ── Airflow ──▶ PostgreSQL (mi_artigos)
         │
         ▼
-[DAG: mi_processamento] ── API Claude ──▶ PostgreSQL (mi_artigos_processados)
+[DAG: mi_processamento] ── IA gratuita ──▶ PostgreSQL (mi_artigos_processados)
         │                                         │
         ▼                                         ▼
 [DAG: mi_powerpoint]                    pgvector (mi_embeddings)
@@ -48,8 +48,8 @@ Fontes (RSS/APIs/Scrapers)
 | Orquestração | Apache Airflow |
 | Coleta | Python + feedparser + requests + BeautifulSoup4 |
 | Armazenamento | PostgreSQL + extensão pgvector |
-| Inteligência Artificial | API Claude — Anthropic (claude-sonnet-4-5) |
-| Embeddings | OpenAI text-embedding-3-small |
+| Inteligência Artificial | Só IA gratuita: Groq → OpenRouter (openai/gpt-oss-120b) |
+| Embeddings | Local e gratuito: multilingual-e5-small (384 dim, onnxruntime) |
 | Relatório Semanal | python-pptx |
 | Agente MVP | Streamlit |
 | Agente Final | React (módulo Nexus) + lordtsapi |
@@ -139,10 +139,10 @@ cp dags/*.py $AIRFLOW_HOME/dags/
 
 | Item | Custo |
 |---|---|
-| API Claude (Anthropic) | US$ 50–200/mês |
-| Embeddings (OpenAI) | US$ 1–5/mês |
+| IA de texto (Groq/OpenRouter, cotas gratuitas) | R$ 0 |
+| Embeddings (modelo local) | R$ 0 |
 | Infraestrutura | R$ 0 (servidores existentes) |
-| **Total** | **~US$ 100–200/mês** |
+| **Total** | **R$ 0** |
 
 ---
 

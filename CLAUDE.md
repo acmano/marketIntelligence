@@ -3,7 +3,7 @@
 ## O que é este projeto
 
 Plataforma de inteligência de mercado da Lorenzetti S.A. para a Assessoria à Alta Direção.
-Coleta notícias de fontes internacionais, processa via IA (Claude API) e entrega via:
+Coleta notícias de fontes internacionais, processa via IA gratuita (Groq/OpenRouter) e entrega via:
 - Agente conversacional com RAG (Streamlit, porta 8501)
 - Relatório semanal PowerPoint (gerado todo domingo, enviado segunda às 07h)
 
@@ -23,8 +23,8 @@ Mesmo nível de: `nexus/`, `nexusApi/`, `nexusDocs/`
 | Coleta | Python 3.8 + feedparser + requests (Google News RSS) |
 | Banco | PostgreSQL — banco `market_intelligence`, schema `mi`, role `mi_app` |
 | Busca semântica | pgvector (extensão instalada) |
-| IA — análise | API Claude (Anthropic) — modelo claude-sonnet-4-5 |
-| IA — embeddings | OpenAI text-embedding-3-small (1536 dimensões) |
+| IA — texto (classificação, chat, PowerPoint) | Só IA GRATUITA: cadeia Groq → OpenRouter, modelo openai/gpt-oss-120b (`core/provedores_ia.py`) |
+| IA — embeddings | Local e gratuito: multilingual-e5-small (384 dimensões, onnxruntime em CPU; o mesmo modelo do Nexus) |
 | Relatório | python-pptx |
 | Agente MVP | Streamlit 1.40.1 |
 
@@ -49,18 +49,20 @@ marketIntelligence/
 │   ├── db.py               # Pool de conexões PostgreSQL
 │   ├── fontes_repo.py      # Lookup de fontes por slug (sem hardcode)
 │   ├── artigos_repo.py     # CRUD de artigos
-│   ├── provedores_ia.py    # Cadeia de provedores de IA (anthropic/groq/openrouter)
+│   ├── provedores_ia.py    # Cadeia de provedores de IA gratuita (groq/openrouter; modo JSON e modo texto)
 │   ├── processados_repo.py # Persistência dos resultados da IA
-│   ├── processador_ia.py   # Pipeline Claude API (classificação, resumo, entidades)
+│   ├── processador_ia.py   # Pipeline de IA gratuita (classificação, resumo, entidades)
 │   ├── embeddings_repo.py  # CRUD de embeddings
-│   ├── pipeline_embeddings.py  # Geração de embeddings em lote
+│   ├── pipeline_embeddings.py  # Geração de embeddings em lote (re-embed em lotes)
+│   ├── chat_rag.py         # Resposta do chat do agente (contexto + cadeia de texto)
+│   ├── conteudo_pptx.py    # Textos das seções do PowerPoint (cadeia de texto)
 │   └── gerador_pptx.py     # Geração do PowerPoint com python-pptx
 ├── scrapers/
 │   ├── base_scraper.py     # Classe base (retry automático, sem SQL direto)
 │   ├── rss_scrapers.py     # Reuters, ICIS, Plastics News, Bloomberg, FT
 │   └── api_scrapers.py     # ABIPLAST, ABIQUIM (RSS), World Bank e TradeMap (stubs)
 ├── embeddings/
-│   └── generator.py        # OpenAI text-embedding-3-small
+│   └── generator.py        # multilingual-e5-small local (prefixos query:/passage:)
 ├── dags/
 │   ├── mi_coleta.py        # DAG diária 06h — coleta → dispara mi_processamento
 │   ├── mi_processamento.py # DAG sem schedule — processa IA → dispara mi_powerpoint (seg)
@@ -89,7 +91,7 @@ User:   mi_app
 - `mi.fontes` — cadastro de fontes (lookup por `slug`, nunca por ID)
 - `mi.artigos` — artigos brutos coletados (deduplicação por URL)
 - `mi.artigos_processados` — enriquecimento por IA (1:1 com artigos)
-- `mi.embeddings` — vetores pgvector 1536d
+- `mi.embeddings` — vetores pgvector 384d (multilingual-e5-small; migração 004)
 - `mi.execucoes_log` — histórico de execuções das DAGs
 
 **Views úteis:**
@@ -167,14 +169,12 @@ MI_DB_PORT=5432
 MI_DB_NAME=market_intelligence
 MI_DB_USER=mi_app
 MI_DB_PASSWORD=...
-ANTHROPIC_API_KEY=...
-ANTHROPIC_MODEL=claude-sonnet-4-5
-MI_IA_PROVEDORES=groq,openrouter  # padrão; gratuitos. anthropic é pago: só se pedido
+MI_IA_PROVEDORES=groq,openrouter  # padrão; gratuitos. NUNCA incluir anthropic (pago)
 MI_IA_MODELO=openai/gpt-oss-120b  # modelo dos provedores groq/openrouter
 GROQ_API_KEY=...
 OPENROUTER_API_KEY=...
-OPENAI_API_KEY=...
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+MI_EMBEDDING_CACHE_DIR=/opt/mi-modelos  # onde fica o modelo local (~120 MB; baixado 1x)
+MI_EMBEDDING_LIMITE_EXEC=300  # artigos por execução da DAG (0 = todos)
 MI_SCORE_MIN_EMBEDDING=4
 MI_SCORE_MIN_PPTX=7
 SMTP_HOST=smtp.gmail.com

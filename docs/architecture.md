@@ -18,9 +18,9 @@
   │         PostgreSQL                │                 │
   │                                   │                 ▼
   │  mi_fontes                        │         ┌──────────────┐
-  │  mi_artigos         ◀─ coleta     │         │  API Claude  │
-  │  mi_artigos_proc    ◀─ IA         │         │  (Anthropic) │
-  │  mi_embeddings      ◀─ OpenAI     │         └──────────────┘
+  │  mi_artigos         ◀─ coleta     │         │  IA gratuita │
+  │  mi_artigos_proc    ◀─ IA         │         │ Groq/OpenRtr │
+  │  mi_embeddings      ◀─ e5 local   │         └──────────────┘
   │  mi_coletas_log                   │
   └───────────────────────────────────┘
           │
@@ -44,10 +44,10 @@
 
 ### 2. Processamento (DAG: mi_processamento)
 - Busca artigos com `processado = FALSE`
-- Envia para a cadeia de provedores de IA (`core/provedores_ia.py`; padrão Anthropic/Claude, ver "Provedor de IA" abaixo)
+- Envia para a cadeia de provedores de IA (`core/provedores_ia.py`; padrão Groq/OpenRouter gratuitos, ver "Provedor de IA" abaixo)
 - A IA retorna: categoria, score, tom, entidades, resumo_pt
 - Salva em `mi_artigos_processados` e marca `mi_artigos.processado = TRUE`
-- Para artigos com score >= 4: gera embedding via OpenAI e salva em `mi_embeddings`
+- Para artigos com score >= 4: gera embedding LOCAL (multilingual-e5-small, 384 dim, prefixo `passage: `) e salva em `mi_embeddings`
 
 #### Provedor de IA (classificação)
 - `MI_IA_PROVEDORES` (padrão `groq,openrouter`, ambos gratuitos) define a ordem da cadeia. A Anthropic é paga e só entra se listada.
@@ -61,16 +61,16 @@
 
 ### 3. Relatório Semanal (DAG: mi_powerpoint)
 - Seleciona artigos da semana com score >= 7
-- Claude gera textos curados para cada seção do slide
+- A cadeia de IA gratuita (`core/conteudo_pptx.py`, modo texto) gera os textos curados de cada seção do slide
 - python-pptx monta o arquivo .pptx com o template
 - Airflow envia por SMTP para lista de destinatários
 
 ### 4. Agente Conversacional (RAG)
 - Usuário digita pergunta
-- Sistema gera embedding da pergunta via OpenAI
+- Sistema gera o embedding da pergunta com o mesmo modelo local (prefixo `query: `)
 - pgvector retorna os 8 artigos mais similares (busca coseno)
-- Pergunta + artigos enviados para Claude como contexto
-- Claude retorna resposta fundamentada com citação das fontes
+- Pergunta + artigos enviados à cadeia de IA gratuita (`core/chat_rag.py`, modo texto) como contexto
+- A IA retorna resposta fundamentada com citação das fontes
 
 ## Decisões de Arquitetura (ADR)
 
@@ -80,8 +80,12 @@
 Elimina infraestrutura adicional e mantém tudo num único banco já gerenciado.  
 **Trade-off:** Menor performance que Pinecone/Qdrant em escala de milhões de vetores (não é o caso).
 
-### ADR-002: API Claude vs modelo open-source self-hosted
-**Decisão:** API Claude (Anthropic)  
+### ADR-002: IA gratuita (decisão de 21/12/2026)
+**Decisão:** só IA gratuita: Groq/OpenRouter (gpt-oss-120b) para texto e multilingual-e5-small local para embeddings. Nada de Anthropic nem OpenAI.  
+**Justificativa:** custo zero; o Nexus já usa os mesmos recursos. Embeddings locais não saem da empresa.  
+**Trade-off:** cota diária dos provedores gratuitos (a DAG retoma na execução seguinte) e CPU do servidor para os vetores.  
+
+_Histórico (substituído):_ API Claude (Anthropic)  
 **Justificativa:** Qualidade analítica superior para textos jornalísticos complexos. 
 Custo estimado de US$ 100-200/mês é viável vs investimento de R$ 10.000-80.000 em GPU dedicada.  
 **Trade-off:** Dados transitam por API externa (Anthropic tem política de não retenção de dados da API).

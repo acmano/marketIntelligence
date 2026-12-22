@@ -106,19 +106,19 @@ REINDEX INDEX idx_mi_embeddings_hnsw;
 
 ## Rotação de Chaves de API
 
-### Anthropic (Claude)
-1. Acesse https://console.anthropic.com → API Keys
-2. Crie nova chave
-3. Atualize `ANTHROPIC_API_KEY` no `.env` do servidor
-4. Reinicie os workers do Airflow: `systemctl restart airflow-worker`
-5. Revogue a chave antiga no console
-
 ### Groq / OpenRouter (cadeia de IA gratuita)
 1. Crie a chave no console do provedor e grave em `GROQ_API_KEY` / `OPENROUTER_API_KEY` no `.env` do servidor
-2. O padrão já é `groq,openrouter` (gratuitos). Não inclua `anthropic`: é pago
+2. O padrão já é `groq,openrouter` (gratuitos). Não inclua `anthropic`: é pago. O chat do agente e o PowerPoint usam a mesma cadeia
 3. A DAG lê o `.env` a cada execução; não precisa reiniciar o worker
 4. Lote com log "Cota de IA esgotada" = limite diário atingido; os artigos restantes são processados na próxima execução
 
-### OpenAI (Embeddings)
-1. Acesse https://platform.openai.com → API Keys
-2. Mesmo processo acima para `OPENAI_API_KEY`
+### Embeddings (modelo local, sem chave)
+- Modelo `multilingual-e5-small` (384 dim) em CPU; arquivos em `MI_EMBEDDING_CACHE_DIR` (~120 MB, baixados na 1ª execução do Hugging Face; pode-se copiar a pasta `Xenova/multilingual-e5-small` de `nexusApi/data/modelos`).
+- Dependências: `pip install onnxruntime==1.16.3 'tokenizers>=0.15,<0.21' 'huggingface_hub<0.26' 'numpy<2'` no venv do Airflow E no venv do Streamlit.
+
+### Migração 004 (vetores de 1536 para 384 dim): ordem
+1. Instalar as dependências acima nos dois ambientes e conferir o modelo em `MI_EMBEDDING_CACHE_DIR`.
+2. Aplicar `migrations/004_embeddings_384_e5.sql` (esvazia `mi.embeddings`, guarda cópia em `mi.embeddings_bkp_004`).
+3. Definir `MI_EMBEDDING_LIMITE_EXEC=0` no `.env` e disparar a DAG `nexus.marketintelligence.processamento` (a tarefa `gerar_embeddings` regera tudo em lotes de 100; ~4,4 mil artigos levam alguns minutos em CPU). Depois voltar a 300.
+4. Rodar `migrations/004_embeddings_384_e5_teste.sql`. Até a regeração o chat não acha artigos.
+5. Rollback: `migrations/004_embeddings_384_e5_rollback.sql` (com o código antigo).

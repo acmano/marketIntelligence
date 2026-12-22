@@ -1,7 +1,7 @@
 """
 DAG: nexus.marketintelligence.processamento
-Descricao: Enriquecimento dos artigos coletados via API Claude (classificacao,
-           resumo, entidades) e geracao de embeddings via OpenAI.
+Descricao: Enriquecimento dos artigos coletados pela cadeia de IA gratuita (classificacao,
+           resumo, entidades) e geracao de embeddings locais (multilingual-e5-small).
 Disparo: automatico pelo nexus.marketintelligence.coleta via TriggerDagRunOperator (sem schedule proprio)
          Tambem pode ser disparado manualmente pela interface do Airflow.
 Nas segundas-feiras, ao terminar, dispara automaticamente nexus.marketintelligence.powerpoint.
@@ -64,7 +64,7 @@ def task_classificar_resumir(**context) -> Dict[str, Any]:
         _registrar_log("classificar_resumir", "success", 0, None)
         return {"processados": 0}
 
-    logger.info(f"Processando {len(artigos)} artigos via API Claude...")
+    logger.info(f"Processando {len(artigos)} artigos pela cadeia de IA gratuita...")
     resultados = processar_lote(artigos)
     salvos = salvar_lote(resultados)
     _registrar_log("classificar_resumir", "success", salvos, None)
@@ -76,7 +76,7 @@ def task_gerar_embeddings(**context) -> Dict[str, Any]:
     from core.pipeline_embeddings import gerar_embeddings_pendentes
     from loguru import logger
 
-    gerados = gerar_embeddings_pendentes(limite=300)
+    gerados = gerar_embeddings_pendentes()  # limite por execução: MI_EMBEDDING_LIMITE_EXEC (padrão 300; 0 = todos)
     _registrar_log("gerar_embeddings", "success", gerados, None)
     logger.info(f"Embeddings concluidos: {gerados} vetores.")
     return {"embeddings": gerados}

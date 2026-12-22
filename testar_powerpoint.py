@@ -12,7 +12,7 @@ load_dotenv()
 
 from core.db import get_conn
 from core.gerador_pptx import gerar_powerpoint
-import anthropic
+from core.conteudo_pptx import gerar_conteudo
 
 def buscar_artigos(categoria, semana_inicio, score_min=5, limite=5):
     semana_fim = semana_inicio + timedelta(days=7)
@@ -31,29 +31,6 @@ def buscar_artigos(categoria, semana_inicio, score_min=5, limite=5):
             """, (categoria, score_min, limite))
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
-
-def gerar_conteudo(artigos, tipo):
-    if not artigos:
-        return "Nenhum artigo relevante encontrado nesta categoria."
-    cliente = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
-    contexto = "\n---\n".join([
-        f"Titulo: {a['titulo']}\nFonte: {a['fonte_nome']}\nResumo: {a.get('resumo_pt','')}"
-        for a in artigos
-    ])
-    prompts = {
-        "resumo": f"Escreva um sumario executivo em portugues (max 150 palavras) dos artigos mais importantes para a Lorenzetti S.A.:\n{contexto}",
-        "materias": f"Analise em portugues (max 200 palavras) os impactos nos precos e disponibilidade de PP, ABS e Nylon:\n{contexto}",
-        "exportacao": f"Analise em portugues (max 200 palavras) as tendencias nos mercados de exportacao da Lorenzetti:\n{contexto}",
-        "geopolitica": f"Analise em portugues (max 150 palavras) os impactos geopoliticos para a Lorenzetti:\n{contexto}",
-        "alertas": f"Liste 3 a 5 alertas em portugues no formato 'ALERTA: [risco] | Acao: [acao]':\n{contexto}",
-        "preditivo": f"Analise preditiva em portugues para as proximas 2-4 semanas para a Lorenzetti:\n{contexto}",
-    }
-    resp = cliente.messages.create(
-        model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"),
-        max_tokens=1024,
-        messages=[{"role": "user", "content": prompts[tipo]}],
-    )
-    return resp.content[0].text
 
 def enviar_email(caminho):
     destinatarios = [d.strip() for d in os.getenv("PPTX_RECIPIENTS","").split(",") if d.strip()]
@@ -85,7 +62,7 @@ if __name__ == "__main__":
     todos = artigos_mp + artigos_exp + artigos_geo
     print(f"   {len(todos)} artigos encontrados.")
 
-    print("2. Gerando conteudo via Claude...")
+    print("2. Gerando conteudo pela cadeia de IA gratuita...")
     resumo      = gerar_conteudo(todos,       "resumo")
     analise_mp  = gerar_conteudo(artigos_mp,  "materias")
     analise_exp = gerar_conteudo(artigos_exp, "exportacao")
