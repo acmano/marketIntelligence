@@ -221,3 +221,27 @@ def test_padrao_e_gratuito_nunca_anthropic(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
     assert "anthropic" not in pia.ler_nomes({})
     assert pia.MODELO_PADRAO == "openai/gpt-oss-120b"
+
+
+@pytest.mark.parametrize("cabecalho,texto,esperado", [
+    ("12", "", 12.0),
+    (None, "Please try again in 6.5s.", 6.5),
+    (None, "try again in 7m12s", 432.0),
+    (None, "try again in 1h2m3s", 3723.0),
+    (None, "try again in 850ms", 0.85),
+    (None, "quota exceeded", None),
+    ("Wed, 21 Oct 2026 07:28:00 GMT", "", None),
+])
+def test_ler_espera(cabecalho, texto, esperado):
+    assert pia.ler_espera(cabecalho, texto) == esperado
+
+
+@responses.activate
+def test_cota_leva_a_menor_espera_dos_provedores(monkeypatch):
+    _env(monkeypatch, "groq,openrouter", GROQ_API_KEY="g", OPENROUTER_API_KEY="o")
+    monkeypatch.setenv("MI_IA_INTERVALO_MIN_MS", "0")
+    responses.add(responses.POST, GROQ, status=429, headers={"Retry-After": "9"}, body="TPM")
+    responses.add(responses.POST, OPENROUTER, status=429, headers={"Retry-After": "4000"}, body="dia")
+    with pytest.raises(pia.CotaEsgotada) as e:
+        pia.chamar_cadeia("S", "U")
+    assert e.value.espera_s == 9.0

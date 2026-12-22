@@ -47,10 +47,10 @@ def gerar_trechos_pendentes(limite=None, score_min=None, lote=LOTE_PADRAO):
                 salvar_trechos(a["id"], trechos, vetores, NOME_MODELO)
                 feitos_lote += 1
             except Exception as e:
-                logger.error("Trechos do artigo %s falharam: %s", a.get("id"), e)
+                logger.error("Trechos do artigo {} falharam: {}", a.get("id"), e)
         feitos += feitos_lote
-        logger.info("  %d/%d artigos com trechos vetorizados...", feitos, tentados)
+        logger.info("  {}/{} artigos com trechos vetorizados...", feitos, tentados)
         if feitos_lote == 0:  # evita laco infinito sobre os mesmos artigos
             break
-    logger.info("Trechos concluidos: %d artigos.", feitos)
+    logger.info("Trechos concluidos: {} artigos.", feitos)
     return feitos

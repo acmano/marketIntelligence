@@ -42,5 +42,5 @@ def reprocessar_com_texto(limite=None, score_min=None):
     if not artigos:
         logger.info("Nenhum artigo com texto novo para reprocessar.")
         return 0
-    logger.info("Reprocessando %d artigos com o texto completo...", len(artigos))
+    logger.info("Reprocessando {} artigos com o texto completo...", len(artigos))
     return salvar_lote(processar_lote(artigos))

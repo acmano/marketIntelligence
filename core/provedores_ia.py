@@ -18,6 +18,7 @@ Compatível com Python 3.8+
 
 import json
 import os
+import re
 import time
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
@@ -46,15 +47,39 @@ _COMPATIVEIS = {
 
 
 class ErroProvedor(Exception):
-    """Falha de uma chamada a provedor. `status` é o HTTP, quando houver."""
+    """Falha de uma chamada a provedor. `status` é o HTTP, quando houver; `espera_s` é o tempo
+    que o provedor pediu para esperar (só em 429, quando informado)."""
 
-    def __init__(self, mensagem: str, status: Optional[int] = None):
+    def __init__(self, mensagem: str, status: Optional[int] = None, espera_s: Optional[float] = None):
         super().__init__(mensagem)
         self.status = status
+        self.espera_s = espera_s
 
 
 class CotaEsgotada(Exception):
-    """Todos os provedores tentados devolveram 429 (cota do dia/minuto)."""
+    """Todos os provedores tentados devolveram 429 (cota do dia/minuto). `espera_s` é a menor
+    espera pedida entre eles: curta = limite por minuto; longa ou None = cota do dia."""
+
+    def __init__(self, mensagem: str, espera_s: Optional[float] = None):
+        super().__init__(mensagem)
+        self.espera_s = espera_s
+
+
+_ESPERA_NO_TEXTO = re.compile(r"try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?", re.I)
+
+
+def ler_espera(cabecalho: Optional[str], texto: str) -> Optional[float]:
+    """Segundos a esperar após um 429: cabeçalho Retry-After ou "try again in 7m12.5s"."""
+    try:
+        return max(0.0, float(str(cabecalho).strip()))
+    except (TypeError, ValueError):
+        pass
+    m = _ESPERA_NO_TEXTO.search(texto or "")
+    if not m or not any(m.group(i) for i in (1, 2, 3)):
+        return None
+    valor = float(m.group(3) or 0)
+    segundos = valor / 1000.0 if (m.group(4) or "").lower() == "ms" else valor
+    return int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + segundos
 
 
 _ultima_chamada = 0.0
@@ -133,7 +158,9 @@ def _chamar_compativel(nome: str, modelo: str, system: str, user: Any,
         raise ErroProvedor("%s: falha de rede/timeout (%s)" % (nome, type(e).__name__))
     if resp.status_code != 200:
         raise ErroProvedor("%s: HTTP %s %s" % (nome, resp.status_code, (resp.text or "")[:200]),
-                           resp.status_code)
+                           resp.status_code,
+                           ler_espera(resp.headers.get("Retry-After"), resp.text)
+                           if resp.status_code == 429 else None)
     try:
         conteudo = resp.json()["choices"][0]["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError):
@@ -198,7 +225,8 @@ def _percorrer(system: str, user: Any, validar: Optional[Callable[[Any], None]],
     if not erros:
         raise ErroProvedor("Nenhum provedor de IA configurado (verifique MI_IA_PROVEDORES e as chaves)")
     if all(e.status == 429 for e in erros):
-        raise CotaEsgotada("; ".join(str(e) for e in erros))
+        esperas = [e.espera_s for e in erros if e.espera_s is not None]
+        raise CotaEsgotada("; ".join(str(e) for e in erros), min(esperas) if esperas else None)
     raise ErroProvedor("; ".join(str(e) for e in erros))
 
 

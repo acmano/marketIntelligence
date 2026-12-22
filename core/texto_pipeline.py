@@ -24,7 +24,7 @@ def registrar_contagem(titulo="Texto completo por fonte"):
     # type: (str) -> List[Dict]
     """Loga a contagem por fonte (mesma consulta que uma API poderia reutilizar)."""
     linhas = texto_repo.contagem_por_fonte()
-    logger.info("%s:\n%s", titulo, formatar_contagem(linhas))
+    logger.info("{}:\n{}", titulo, formatar_contagem(linhas))
     return linhas
 
 
@@ -50,7 +50,7 @@ def baixar_textos_pendentes(limite=400, lote=100, score_min=0, tempo_max_s=0, ba
             texto_repo.salvar_resultado(artigo["id"], res)
             totais[res.status] += 1
             totais["tentados"] += 1
-        logger.info("  texto: %d tentados (ok %d, paywall %d, erro %d)",
+        logger.info("  texto: {} tentados (ok {}, paywall {}, erro {})",
                     totais["tentados"], totais["ok"], totais["paywall"], totais["erro"])
     return totais
 

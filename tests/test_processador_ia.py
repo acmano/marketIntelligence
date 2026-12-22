@@ -1,5 +1,6 @@
 import json
 
+import pytest
 import responses
 
 import core.processador_ia as proc
@@ -116,3 +117,32 @@ def test_limite_de_texto_da_ia_vem_do_ambiente(monkeypatch):
     assert proc._limite_texto() == 1234
     monkeypatch.setenv("MI_TEXTO_MAX_CHARS_IA", "x")
     assert proc._limite_texto() == proc.LIMITE_TEXTO_PADRAO
+
+
+def _lote_com_cota(monkeypatch, espera_s, falhas):
+    """Processa dois artigos; o primeiro estoura a cota `falhas` vezes. Devolve (ids, esperas)."""
+    esperas, restantes = [], [falhas]
+
+    def falso(artigo):
+        if artigo["id"] == 1 and restantes[0] > 0:
+            restantes[0] -= 1
+            raise pia.CotaEsgotada("429", espera_s)
+        return {"artigo_id": artigo["id"]}
+
+    monkeypatch.setattr(proc, "processar_artigo", falso)
+    monkeypatch.setattr(proc.time, "sleep", esperas.append)
+    return [x["artigo_id"] for x in proc.processar_lote([_art(1), _art(2)])], esperas
+
+
+def test_limite_por_minuto_espera_e_continua_o_lote(monkeypatch):
+    assert _lote_com_cota(monkeypatch, 9, 2) == ([1, 2], [10, 10])
+
+
+@pytest.mark.parametrize("espera_s", [None, 4000])
+def test_cota_do_dia_interrompe_sem_esperar(monkeypatch, espera_s):
+    assert _lote_com_cota(monkeypatch, espera_s, 1) == ([], [])
+
+
+def test_limite_por_minuto_repetido_demais_interrompe(monkeypatch):
+    ids, esperas = _lote_com_cota(monkeypatch, 9, 99)
+    assert ids == [] and len(esperas) == proc.TENTATIVAS_LIMITE_MINUTO - 1

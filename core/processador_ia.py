@@ -8,6 +8,7 @@ Compatível com Python 3.8+
 """
 
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
@@ -18,6 +19,8 @@ from core.provedores_ia import CotaEsgotada, chamar_cadeia
 load_dotenv()
 
 LIMITE_TEXTO_PADRAO = 6000
+ESPERA_MAX_S = 90  # acima disso não é limite por minuto: é a cota do dia
+TENTATIVAS_LIMITE_MINUTO = 5
 
 
 def _limite_texto() -> int:
@@ -110,6 +113,20 @@ def processar_artigo(artigo: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _processar_esperando(artigo: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Processa o artigo; no limite por minuto espera o tempo pedido pelo provedor e repete.
+    Propaga CotaEsgotada quando a espera é longa, desconhecida ou se repete demais."""
+    for tentativa in range(1, TENTATIVAS_LIMITE_MINUTO + 1):
+        try:
+            return processar_artigo(artigo)
+        except CotaEsgotada as e:
+            if e.espera_s is None or e.espera_s > ESPERA_MAX_S or tentativa == TENTATIVAS_LIMITE_MINUTO:
+                raise
+            logger.info(f"Limite por minuto da IA: aguardando {e.espera_s:.0f} s para repetir.")
+            time.sleep(e.espera_s + 1)
+    return None
+
+
 def processar_lote(artigos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     Processa uma lista de artigos e retorna os resultados com sucesso.
@@ -120,7 +137,7 @@ def processar_lote(artigos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for i, artigo in enumerate(artigos, 1):
         logger.info(f"Processando {i}/{total}: {artigo['titulo'][:60]}...")
         try:
-            resultado = processar_artigo(artigo)
+            resultado = _processar_esperando(artigo)
         except CotaEsgotada as e:
             pendentes = total - i + 1
             logger.warning(
