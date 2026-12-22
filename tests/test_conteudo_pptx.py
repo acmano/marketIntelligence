@@ -30,3 +30,14 @@ def test_gera_texto_pela_cadeia_gratuita():
     assert "Titulo: T1\nFonte: F1\nResumo: R1" in usuario
     assert "Titulo: T2\nFonte: F2\nResumo: " in usuario
     assert "response_format" not in corpo
+
+
+def test_bloco_traz_inicio_do_texto_completo_quando_existe():
+    a = {"titulo": "T", "fonte_nome": "F", "resumo_pt": "R", "texto_inicio": "Inicio\n  da   materia " + "x" * 2000}
+    bloco = conteudo_pptx._bloco_artigo(a)
+    assert "Trecho da materia: Inicio da materia xxx" in bloco
+    assert len(bloco.split("Trecho da materia: ")[1]) == conteudo_pptx.TEXTO_INICIO_MAX
+
+
+def test_bloco_sem_texto_nao_tem_trecho():
+    assert "Trecho" not in conteudo_pptx._bloco_artigo({"titulo": "T", "fonte_nome": "F", "texto_inicio": None})

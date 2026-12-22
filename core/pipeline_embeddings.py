@@ -81,6 +81,6 @@ def _processar_lote(artigos, gerar_embeddings, texto_artigo, salvar_embedding, m
         return 0
     gerados = 0
     for artigo, vetor in zip(validos, vetores):
-        if salvar_embedding(str(artigo["id"]), vetor, modelo):
+        if salvar_embedding(str(artigo["id"]), vetor, modelo, bool(artigo.get("com_texto"))):
             gerados += 1
     return gerados

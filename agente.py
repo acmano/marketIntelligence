@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 load_dotenv()
 
 from embeddings.generator import gerar_embedding_consulta
+from core.busca_trechos import enriquecer_sem_falhar
 from core.chat_rag import gerar_resposta as _gerar_resposta_ia
 from core.db import get_conn
 from core.fontes_repo import (
@@ -114,6 +115,7 @@ fabricante brasileira de aquecedores de agua, chuveiros eletricos, torneiras e f
 Responda em portugues brasileiro, de forma clara e objetiva.
 Baseie suas respostas nos artigos fornecidos como contexto.
 Cite as fontes usando [Fonte: nome] ao final de cada afirmacao importante.
+Quando houver trechos do texto da materia, cite o trecho que sustenta a afirmacao.
 Ao final da resposta, inclua uma secao "Implicacoes para a Lorenzetti" com 2-3 insights praticos."""
 
 PROMPT_PREDITIVO = """Voce e um analista de inteligencia de mercado da Lorenzetti S.A.
@@ -307,7 +309,7 @@ def buscar_artigos_relevantes(pergunta, top_k=8, categoria=None, dias=90):
                 d["url"]        = _safe(d.get("url"))
                 d["fonte_nome"] = _safe(d.get("fonte_nome"))
                 result.append(d)
-            return result
+    return enriquecer_sem_falhar(result, vetor, top_k=top_k, categoria=categoria, dias=dias)
 
 
 def gerar_resposta(pergunta, artigos, historico, modo_preditivo=False):
@@ -642,6 +644,8 @@ def pagina_chat():
                                    a["similaridade"], a["url"], a["titulo"], data),
                                 unsafe_allow_html=True,
                             )
+                            for t in a.get("trechos", []):
+                                st.caption("Trecho do texto: " + " ".join(t["texto"].split())[:400])
 
                     st.session_state.historico.append({"role": "assistant", "content": resposta})
 

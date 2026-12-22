@@ -34,25 +34,10 @@ DEFAULT_ARGS = {
 
 
 def _buscar_artigos(categoria: str, semana_inicio: datetime, score_min: int = 5, limite: int = 5) -> List[Dict]:
-    from core.db import get_conn
-    semana_fim = semana_inicio + timedelta(days=7)
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT a.id, a.titulo, a.url, p.resumo_pt,
-                       f.nome AS fonte_nome, a.data_publicacao
-                FROM mi.artigos_processados p
-                JOIN mi.artigos a ON a.id = p.artigo_id
-                JOIN mi.fontes  f ON f.id = a.fonte_id
-                WHERE p.categoria = %s::mi.categoria_artigo
-                  AND p.relevancia_score >= %s
-                  AND a.coletado_em >= %s
-                  AND a.coletado_em <  %s
-                ORDER BY p.relevancia_score DESC, a.data_publicacao DESC
-                LIMIT %s
-            """, (categoria, score_min, semana_inicio, semana_fim, limite))
-            cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, row)) for row in cur.fetchall()]
+    """Artigos da semana com resumo (feito do texto completo) e o inicio do texto, quando existe."""
+    from core.relatorio_repo import buscar_artigos_semana
+    return buscar_artigos_semana(categoria, semana_inicio, semana_inicio + timedelta(days=7),
+                                 score_min=score_min, limite=limite)
 
 
 def _gerar_conteudo(artigos: List[Dict], tipo: str) -> str:

@@ -7,6 +7,7 @@ Implementação da MKI-6.
 Compatível com Python 3.8+
 """
 
+import os
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
@@ -15,6 +16,16 @@ from loguru import logger
 from core.provedores_ia import CotaEsgotada, chamar_cadeia
 
 load_dotenv()
+
+LIMITE_TEXTO_PADRAO = 6000
+
+
+def _limite_texto() -> int:
+    try:
+        return int(os.getenv("MI_TEXTO_MAX_CHARS_IA", LIMITE_TEXTO_PADRAO))
+    except ValueError:
+        return LIMITE_TEXTO_PADRAO
+
 
 CAMPOS_OBRIGATORIOS = ["categoria", "relevancia_score", "tom", "resumo_pt", "entidades"]
 
@@ -66,7 +77,7 @@ def _chamar_ia(titulo: str, fonte: str, data: str, texto: str):
         titulo=titulo,
         fonte=fonte,
         data=data,
-        texto=texto[:3000],  # limita para economizar tokens
+        texto=texto[:_limite_texto()],  # limita para economizar tokens
     )
     return chamar_cadeia(PROMPT_SISTEMA, prompt, validar=_validar)
 
@@ -81,13 +92,15 @@ def processar_artigo(artigo: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     titulo = artigo["titulo"]
     fonte_nome = artigo.get("fonte_nome", "Desconhecida")
     data = str(artigo.get("data_publicacao", ""))
-    texto = artigo.get("texto_bruto") or titulo  # usa título se não houver texto
+    texto_completo = artigo.get("texto_completo")
+    texto = texto_completo or artigo.get("texto_bruto") or titulo  # completo > bruto > título
 
     try:
         resultado, modelo_ia = _chamar_ia(titulo, fonte_nome, data, texto)
         _validar(resultado)
         resultado["artigo_id"] = artigo_id
         resultado["modelo_ia"] = modelo_ia
+        resultado["com_texto"] = bool(texto_completo)
         return resultado
 
     except CotaEsgotada:

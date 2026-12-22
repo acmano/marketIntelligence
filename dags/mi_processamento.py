@@ -72,6 +72,24 @@ def task_classificar_resumir(**context) -> Dict[str, Any]:
     return {"processados": salvos}
 
 
+def task_reprocessar_com_texto(**context) -> Dict[str, Any]:
+    """Reclassifica e resume com o texto completo os artigos que ja tinham sido processados pelo titulo."""
+    from core.reprocessamento import reprocessar_com_texto  # limite: MI_REPROC_LIMITE_EXEC (padrao 100)
+
+    salvos = reprocessar_com_texto()
+    _registrar_log("reprocessar_com_texto", "success", salvos, None)
+    return {"reprocessados": salvos}
+
+
+def task_gerar_trechos(**context) -> Dict[str, Any]:
+    """Divide o texto completo em trechos e gera os vetores usados pelo chat para citar o texto."""
+    from core.pipeline_trechos import gerar_trechos_pendentes  # limite: MI_TRECHOS_LIMITE_EXEC (padrao 300)
+
+    artigos = gerar_trechos_pendentes()
+    _registrar_log("gerar_trechos", "success", artigos, None)
+    return {"artigos_com_trechos": artigos}
+
+
 def task_gerar_embeddings(**context) -> Dict[str, Any]:
     from core.pipeline_embeddings import gerar_embeddings_pendentes
     from loguru import logger
@@ -103,9 +121,19 @@ with DAG(
         python_callable=task_classificar_resumir,
     )
 
+    t_reprocessar = PythonOperator(
+        task_id="reprocessar_com_texto",
+        python_callable=task_reprocessar_com_texto,
+    )
+
     t_embeddings = PythonOperator(
         task_id="gerar_embeddings",
         python_callable=task_gerar_embeddings,
+    )
+
+    t_trechos = PythonOperator(
+        task_id="gerar_trechos",
+        python_callable=task_gerar_trechos,
     )
 
     # Dispara nexus.marketintelligence.powerpoint apenas nas segundas-feiras
@@ -117,4 +145,4 @@ with DAG(
         trigger_rule="all_success",
     )
 
-    t_classificar >> t_embeddings >> trigger_powerpoint
+    t_classificar >> t_reprocessar >> t_embeddings >> t_trechos >> trigger_powerpoint

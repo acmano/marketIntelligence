@@ -122,3 +122,20 @@ REINDEX INDEX idx_mi_embeddings_hnsw;
 3. Definir `MI_EMBEDDING_LIMITE_EXEC=0` no `.env` e disparar a DAG `nexus.marketintelligence.processamento` (a tarefa `gerar_embeddings` regera tudo em lotes de 100; ~4,4 mil artigos levam alguns minutos em CPU). Depois voltar a 300.
 4. Rodar `migrations/004_embeddings_384_e5_teste.sql`. Até a regeração o chat não acha artigos.
 5. Rollback: `migrations/004_embeddings_384_e5_rollback.sql` (com o código antigo).
+
+### Texto completo das matérias (MKI-32)
+Ordem de implantação:
+1. Aplicar `migrations/005_texto_completo.sql` (só cria tabelas/colunas; nada é apagado) e conferir com `005_texto_completo_teste.sql`.
+2. Copiar as DAGs (`mi_coleta.py`, `mi_processamento.py`, `mi_powerpoint.py`, `mi_backfill_texto.py`) para `/opt/airflow-prod/dags/nexus/marketintelligence`
+   e trocar o ramo do clone `/home/mano/projetos/datasul/marketIntelligence` (o Airflow importa `core/` dele).
+3. Disparar `nexus.marketintelligence.backfill_texto` (Trigger DAG w/ config). Parâmetros: `lote` (100), `limite` (0 = todos),
+   `score_min` (4; 0 = todos os artigos), `tempo_max_min` (240), `reproc_limite` (0 = todos que ganharam texto), `trechos_limite` (0 = todos).
+   Pode ser disparada de novo à vontade: só pega o que falta, nunca repete paywall e respeita o máximo de tentativas.
+4. Acompanhar no log da tarefa `baixar_textos` a tabela por fonte (total, com_texto, paywall, erro, pendente), ou:
+```sql
+SELECT status, COUNT(*) FROM mi.artigos_texto GROUP BY status;
+```
+Sites que bloqueiam leitores automáticos (hoje Reuters, Bloomberg, FT e Plastics News devolvem 401/403) ficam `paywall` com o
+motivo (`acesso_negado_http_403`, `bloqueio_anti_robo`, ...). Para tentar de novo um site que liberou:
+`DELETE FROM mi.artigos_texto WHERE dominio = 'www.exemplo.com' AND status = 'paywall';` (ação do usuário).
+Rollback: `migrations/005_texto_completo_rollback.sql` (apaga os textos e trechos baixados).

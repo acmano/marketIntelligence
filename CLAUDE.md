@@ -54,6 +54,14 @@ marketIntelligence/
 │   ├── processador_ia.py   # Pipeline de IA gratuita (classificação, resumo, entidades)
 │   ├── embeddings_repo.py  # CRUD de embeddings
 │   ├── pipeline_embeddings.py  # Geração de embeddings em lote (re-embed em lotes)
+│   ├── google_news.py      # Resolve link news.google.com para a URL real da matéria
+│   ├── extrator_texto.py   # Corpo da matéria (JSON-LD/DOM) + detecção de paywall
+│   ├── baixador_texto.py   # Download com limite por site, disjuntor 401/403
+│   ├── texto_repo.py / texto_pipeline.py / tarefas_texto.py  # mi.artigos_texto, lotes, contagem por fonte
+│   ├── reprocessamento.py  # Reclassifica/resume com o texto completo
+│   ├── chunker.py / trechos_repo.py / pipeline_trechos.py / busca_trechos.py  # trechos vetorizados e busca do chat
+│   ├── relatorio_repo.py   # Artigos da semana (PowerPoint) com início do texto
+│   ├── sql.py + queries/   # SQL sempre em .sql (<nome>-projecao.sql + <nome>-filtro.sql)
 │   ├── chat_rag.py         # Resposta do chat do agente (contexto + cadeia de texto)
 │   ├── conteudo_pptx.py    # Textos das seções do PowerPoint (cadeia de texto)
 │   └── gerador_pptx.py     # Geração do PowerPoint com python-pptx
@@ -66,7 +74,8 @@ marketIntelligence/
 ├── dags/
 │   ├── mi_coleta.py        # DAG diária 06h — coleta → dispara mi_processamento
 │   ├── mi_processamento.py # DAG sem schedule — processa IA → dispara mi_powerpoint (seg)
-│   └── mi_powerpoint.py    # DAG sem schedule — gera e envia PPTX por email
+│   ├── mi_powerpoint.py    # DAG sem schedule — gera e envia PPTX por email
+│   └── mi_backfill_texto.py # DAG manual — texto completo do histórico (MKI-32)
 ├── migrations/
 │   ├── 000_create_database.sql
 │   ├── 001_create_schema.sql
@@ -92,6 +101,8 @@ User:   mi_app
 - `mi.artigos` — artigos brutos coletados (deduplicação por URL)
 - `mi.artigos_processados` — enriquecimento por IA (1:1 com artigos)
 - `mi.embeddings` — vetores pgvector 384d (multilingual-e5-small; migração 004)
+- `mi.artigos_texto` — texto completo + status ok/paywall/erro por artigo (migração 005, MKI-32)
+- `mi.artigos_trechos` — trechos do texto com vetor 384d, usados pelo chat (migração 005)
 - `mi.execucoes_log` — histórico de execuções das DAGs
 
 **Views úteis:**
@@ -203,5 +214,6 @@ Issues pendentes relevantes:
 1. **Nunca hardcode IDs** — fontes sempre resolvidas por `slug` via `core.fontes_repo.get_by_slug()`
 2. **Scrapers não tocam SQL** — toda persistência passa pelos repositórios em `core/`
 3. **Python 3.8** — sem syntax moderna de tipos
-4. **Sem emojis em .py** — causam corrupção de encoding
-5. **Arquivos .env nunca vão para o git**
+4. **SQL nunca em `.py`**: arquivos em `core/queries/`, carregados por `core/sql.py`
+5. **Sem emojis em .py** — causam corrupção de encoding
+6. **Arquivos .env nunca vão para o git**

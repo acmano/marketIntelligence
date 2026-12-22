@@ -9,14 +9,15 @@ from core import pipeline_embeddings as pe
 @pytest.fixture
 def ambiente(monkeypatch):
     """Banco falso com N artigos pendentes; gerador falso; registra o que foi salvo."""
-    estado = {"pendentes": [], "salvos": [], "pedidos": []}
+    estado = {"pendentes": [], "salvos": [], "pedidos": [], "com_texto": []}
 
     def buscar(score_min=4, limite=200):
         estado["pedidos"].append(limite)
         return estado["pendentes"][:limite]
 
-    def salvar(artigo_id, vetor, modelo):
+    def salvar(artigo_id, vetor, modelo, com_texto=False):
         estado["salvos"].append((artigo_id, len(vetor), modelo))
+        estado["com_texto"].append(com_texto)
         estado["pendentes"] = [a for a in estado["pendentes"] if str(a["id"]) != artigo_id]
         return True
 
@@ -46,6 +47,13 @@ def test_limite_padrao_300_em_lotes_de_100(ambiente):
     assert ambiente["pedidos"] == [100, 100, 100]
     assert all(m == "multilingual-e5-small" and d == 384 for _, d, m in ambiente["salvos"])
     assert len(ambiente["pendentes"]) == 150
+
+
+def test_repassa_se_o_resumo_veio_do_texto_completo(ambiente):
+    ambiente["pendentes"] = [{"id": 1, "titulo": "T", "resumo_pt": "R", "com_texto": True},
+                             {"id": 2, "titulo": "T", "resumo_pt": "R", "com_texto": False}]
+    assert pe.gerar_embeddings_pendentes(limite=0) == 2
+    assert ambiente["com_texto"] == [True, False]
 
 
 def test_limite_zero_reprocessa_tudo_depois_da_migracao(ambiente):

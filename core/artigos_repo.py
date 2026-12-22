@@ -12,6 +12,7 @@ from uuid import UUID
 
 from loguru import logger
 
+from . import sql
 from .db import get_conn
 
 
@@ -53,21 +54,11 @@ def salvar_artigos(artigos: list[ArtigoNovo]) -> int:
 
 
 def buscar_nao_processados(limite: int = 100) -> list[dict]:
-    """Retorna artigos ainda não processados pela IA, ordenados por data de coleta."""
+    """Artigos ainda nao processados pela IA, por data de coleta. Traz `texto_completo`
+    (mi.artigos_texto, status ok) quando ja foi baixado."""
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT a.id, a.titulo, a.url, a.texto_bruto, a.data_publicacao,
-                       f.nome AS fonte_nome, f.slug AS fonte_slug
-                FROM mi.artigos a
-                JOIN mi.fontes f ON f.id = a.fonte_id
-                WHERE a.processado = FALSE
-                ORDER BY a.coletado_em
-                LIMIT %s
-                """,
-                (limite,),
-            )
+            cur.execute(sql.consulta("artigos_nao_processados"), (limite,))
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
 

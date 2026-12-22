@@ -87,3 +87,32 @@ def test_lote_continua_quando_falha_nao_e_cota(monkeypatch):
     monkeypatch.setattr(proc, "processar_artigo",
                         lambda a: None if a["id"] == 1 else {"artigo_id": a["id"]})
     assert [x["artigo_id"] for x in proc.processar_lote([_art(1), _art(2)])] == [2]
+
+
+@responses.activate
+def test_usa_o_texto_completo_e_marca_com_texto(monkeypatch):
+    monkeypatch.setenv("MI_IA_PROVEDORES", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    responses.add(responses.POST, GROQ, json=_resp(COMPLETO))
+    art = _art(1)
+    art["texto_completo"] = "CORPO COMPLETO DA MATERIA " + "x" * 8000
+    r = proc.processar_artigo(art)
+    assert r["com_texto"] is True
+    enviado = json.loads(responses.calls[0].request.body)["messages"][-1]["content"]
+    assert "CORPO COMPLETO DA MATERIA" in enviado and "texto\n" not in enviado.split("Artigo:")[1][-30:]
+    assert len(enviado) < 6000 + 1500  # limitado por MI_TEXTO_MAX_CHARS_IA (6000)
+
+
+@responses.activate
+def test_sem_texto_completo_com_texto_e_falso(monkeypatch):
+    monkeypatch.setenv("MI_IA_PROVEDORES", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    responses.add(responses.POST, GROQ, json=_resp(COMPLETO))
+    assert proc.processar_artigo(_art(1))["com_texto"] is False
+
+
+def test_limite_de_texto_da_ia_vem_do_ambiente(monkeypatch):
+    monkeypatch.setenv("MI_TEXTO_MAX_CHARS_IA", "1234")
+    assert proc._limite_texto() == 1234
+    monkeypatch.setenv("MI_TEXTO_MAX_CHARS_IA", "x")
+    assert proc._limite_texto() == proc.LIMITE_TEXTO_PADRAO

@@ -21,6 +21,18 @@ def test_montar_contexto_formato():
     assert "\n---\n[Artigo 2]" in ctx
 
 
+def test_contexto_inclui_trechos_do_texto():
+    a = _artigo()
+    a["trechos"] = [{"ordem": 0, "texto": "O  preco\ndo PP subiu 5%."}, {"ordem": 1, "texto": "x" * 2000}]
+    ctx = chat_rag.montar_contexto([a])
+    assert 'Trecho 1: "O preco do PP subiu 5%."' in ctx
+    assert ctx.count("x") == chat_rag.TRECHO_MAX_CHARS
+
+
+def test_sem_trechos_contexto_nao_muda():
+    assert "Trecho" not in chat_rag.montar_contexto([_artigo()])
+
+
 def test_resumo_ausente():
     a = _artigo()
     a["resumo_pt"] = None
@@ -50,3 +62,17 @@ def test_gerar_resposta_usa_cadeia_gratuita_com_mesmo_prompt(monkeypatch):
     corpo = json.loads(responses.calls[0].request.body)
     assert corpo["messages"][0] == {"role": "system", "content": "PROMPT SISTEMA"}
     assert "Pergunta: Pergunta?" in corpo["messages"][-1]["content"]
+
+
+@responses.activate
+def test_instrucao_de_citacao_so_quando_ha_trechos(monkeypatch):
+    monkeypatch.setenv("MI_IA_PROVEDORES", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    responses.add(responses.POST, GROQ, json={"choices": [{"message": {"content": "ok"}}]})
+    chat_rag.gerar_resposta("P?", [_artigo()], [], "SISTEMA")
+    assert json.loads(responses.calls[0].request.body)["messages"][0]["content"] == "SISTEMA"
+    a = _artigo()
+    a["trechos"] = [{"ordem": 0, "texto": "texto da materia"}]
+    chat_rag.gerar_resposta("P?", [a], [], "SISTEMA")
+    sistema = json.loads(responses.calls[1].request.body)["messages"][0]["content"]
+    assert sistema.startswith("SISTEMA") and chat_rag.INSTRUCAO_CITACAO in sistema

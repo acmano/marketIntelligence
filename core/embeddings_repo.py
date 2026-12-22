@@ -9,28 +9,21 @@ from uuid import UUID
 
 from loguru import logger
 
+from . import sql
 from .db import get_conn
 
 
-def salvar_embedding(artigo_id: str, embedding: List[float], modelo: str) -> bool:
+def salvar_embedding(artigo_id: str, embedding: List[float], modelo: str,
+                     com_texto: bool = False) -> bool:
     """
-    Persiste o embedding de um artigo em mi.embeddings.
-    Atualiza se já existir (ON CONFLICT).
+    Persiste o embedding de um artigo em mi.embeddings (atualiza se ja existir).
+    `com_texto` = o resumo que gerou o vetor veio do texto completo da materia.
     """
     try:
         with get_conn() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO mi.embeddings (artigo_id, embedding, modelo)
-                    VALUES (%s, %s::vector, %s)
-                    ON CONFLICT (artigo_id) DO UPDATE SET
-                        embedding = EXCLUDED.embedding,
-                        modelo    = EXCLUDED.modelo,
-                        gerado_em = NOW()
-                    """,
-                    (str(artigo_id), str(embedding), modelo),
-                )
+                cur.execute(sql.consulta("embedding_salvar"),
+                            (str(artigo_id), str(embedding), modelo, bool(com_texto)))
             conn.commit()
         return True
     except Exception as e:
@@ -40,22 +33,11 @@ def salvar_embedding(artigo_id: str, embedding: List[float], modelo: str) -> boo
 
 def buscar_artigos_nao_vetorizados(score_min: int = 4, limite: int = 200) -> List[Dict[str, Any]]:
     """
-    Retorna artigos processados com score >= score_min que ainda não têm embedding.
+    Artigos processados com score >= score_min sem embedding, ou cujo embedding e anterior ao
+    resumo feito com o texto completo (p.com_texto e NOT e.com_texto): esses sao regerados.
     """
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT a.id, a.titulo, p.resumo_pt, p.relevancia_score
-                FROM mi.artigos_processados p
-                JOIN mi.artigos a ON a.id = p.artigo_id
-                LEFT JOIN mi.embeddings e ON e.artigo_id = a.id
-                WHERE p.relevancia_score >= %s
-                  AND e.id IS NULL
-                ORDER BY p.relevancia_score DESC
-                LIMIT %s
-                """,
-                (score_min, limite),
-            )
+            cur.execute(sql.consulta("embedding_pendentes"), (score_min, limite))
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]

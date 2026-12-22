@@ -104,6 +104,11 @@ def executar_coleta(slug, tipo, **context):
     return {"slug": slug, "novos": novos, "status": status}
 
 
+def tarefa_baixar_textos(**context):
+    from core.tarefas_texto import baixar_textos_da_coleta
+    return baixar_textos_da_coleta()
+
+
 def carregar_fontes_ativas():
     # type: () -> List[dict]
     """
@@ -159,6 +164,12 @@ with DAG(
         map_index_template="{{ task.op_kwargs['slug'] }}",
     ).expand(op_kwargs=carregar_fontes.output)
 
+    # Texto completo dos artigos novos (MKI-32). Nao falha a DAG: sem texto a IA usa o titulo.
+    baixar_textos = PythonOperator(
+        task_id="baixar_textos",
+        python_callable=tarefa_baixar_textos,
+    )
+
     # Dispara nexus.marketintelligence.processamento apos as coletas terminarem
     trigger_processamento = TriggerDagRunOperator(
         task_id="disparar_processamento",
@@ -166,4 +177,4 @@ with DAG(
         wait_for_completion=False,
     )
 
-    carregar_fontes >> coletas >> trigger_processamento
+    carregar_fontes >> coletas >> baixar_textos >> trigger_processamento

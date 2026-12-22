@@ -10,6 +10,7 @@ from uuid import UUID
 
 from loguru import logger
 
+from . import sql
 from .db import get_conn
 
 
@@ -26,21 +27,7 @@ def salvar_processado(resultado: Dict[str, Any]) -> bool:
             with conn.cursor() as cur:
                 # Insere o resultado processado
                 cur.execute(
-                    """
-                    INSERT INTO mi.artigos_processados
-                        (artigo_id, resumo_pt, categoria, relevancia_score,
-                         tom, entidades, modelo_ia)
-                    VALUES (%s, %s, %s::mi.categoria_artigo, %s,
-                            %s::mi.tom_artigo, %s::jsonb, %s)
-                    ON CONFLICT (artigo_id) DO UPDATE SET
-                        resumo_pt        = EXCLUDED.resumo_pt,
-                        categoria        = EXCLUDED.categoria,
-                        relevancia_score = EXCLUDED.relevancia_score,
-                        tom              = EXCLUDED.tom,
-                        entidades        = EXCLUDED.entidades,
-                        modelo_ia        = EXCLUDED.modelo_ia,
-                        updated_at       = NOW()
-                    """,
+                    sql.consulta("processado_salvar"),
                     (
                         artigo_id,
                         resultado["resumo_pt"],
@@ -49,6 +36,7 @@ def salvar_processado(resultado: Dict[str, Any]) -> bool:
                         resultado["tom"],
                         json.dumps(resultado["entidades"], ensure_ascii=False),
                         resultado["modelo_ia"],
+                        bool(resultado.get("com_texto", False)),
                     ),
                 )
                 # Marca artigo como processado

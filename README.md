@@ -62,7 +62,8 @@ Fontes (RSS/APIs/Scrapers)
 marketIntelligence/
 ├── dags/                   # DAGs do Apache Airflow
 │   ├── mi_coleta.py        # Coleta diária de notícias (06h)
-│   ├── mi_processamento.py # Enriquecimento por IA (classificação, resumo, embeddings)
+│   ├── mi_processamento.py # Enriquecimento por IA (classificação, resumo, reprocesso com texto, embeddings, trechos)
+│   ├── mi_backfill_texto.py # Manual: texto completo do histórico em lotes (MKI-32)
 │   └── mi_powerpoint.py    # Geração e envio do PowerPoint semanal (segunda 07h)
 ├── scrapers/               # Módulos de coleta por fonte
 │   ├── base_scraper.py     # Classe base com interface comum
@@ -113,7 +114,13 @@ pip install -r requirements.txt
 ```bash
 psql -U <usuario> -d <banco> -f migrations/001_create_schema.sql
 psql -U <usuario> -d <banco> -f migrations/002_seed_fontes.sql
+# ... 003 e 004, e a 005 (texto completo das matérias, MKI-32):
+psql -U <usuario> -d <banco> -f migrations/005_texto_completo.sql
 ```
+
+Texto completo: a coleta resolve o link do Google Notícias, baixa a matéria (limite de taxa por site) e grava em
+`mi.artigos_texto` com status `ok`/`paywall`/`erro`; classificação, resumo, vetores, chat e PowerPoint usam esse texto.
+O histórico é recuperado pela DAG manual `nexus.marketintelligence.backfill_texto`. Detalhes em `docs/architecture.md` e `docs/runbook.md`.
 
 ### 4. Copiar DAGs para o Airflow
 

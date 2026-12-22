@@ -42,8 +42,30 @@
 - Artigos são salvos em `mi_artigos` com deduplicação por URL
 - Resultado registrado em `mi_coletas_log`
 
+### 1b. Texto completo (MKI-32; tarefa `baixar_textos` da coleta e DAG `backfill_texto`)
+Todas as fontes vêm do feed do Google Notícias, que só traz título e link; o texto é baixado depois:
+- `core/google_news.py` resolve `news.google.com/rss/articles/...` para a URL real (id antigo em base64 offline;
+  id novo pelo endpoint `batchexecute` do próprio Google; último recurso, seguir redirecionamentos).
+- `core/baixador_texto.py` baixa a página com limite de taxa POR SITE (`MI_TEXTO_INTERVALO_DOMINIO`), User-Agent de
+  leitor corporativo e um disjuntor (5 respostas 401/403 seguidas de um site = para de bater nele na execução).
+- `core/extrator_texto.py` extrai só o corpo (JSON-LD `articleBody` ou os parágrafos do menor container do artigo;
+  sem menu, rodapé nem propaganda) com BeautifulSoup + lxml (sem dependência nova) e reconhece paywall/anti-robô.
+- Resultado em `mi.artigos_texto`: `status` (`ok` | `paywall` | `erro`), `motivo`, `tentativas`, `ultima_tentativa`.
+  Paywall (HTTP 401/402/403, marcador de assinatura, redirecionamento para login, desafio anti-robô) é definitivo;
+  erro é tentado de novo após 6 h até `MI_TEXTO_MAX_TENTATIVAS` (3). O título continua valendo para quem fica sem texto.
+- `core/texto_pipeline.py` orquestra em lotes e registra no log a contagem por fonte (`texto_contagem_fonte-*.sql`:
+  total, com_texto, paywall, erro, pendente; `texto_repo.contagem_por_fonte()` serve a uma API futura).
+
+#### Reprocessamento e vetores com o texto
+- Classificação/resumo usam o texto completo (até `MI_TEXTO_MAX_CHARS_IA`, 6000 caracteres). `mi.artigos_processados.com_texto`
+  marca o que foi feito com o texto; `core/reprocessamento.py` refaz os que já estavam processados só pelo título.
+- Vetores (decisão): o vetor do ARTIGO continua sendo título + resumo (o resumo agora vem do texto completo), em
+  `mi.embeddings` (`com_texto` marca os já regerados), o que mantém `mi.buscar_similares` igual. Além disso o texto é
+  dividido em trechos de ~1.000 caracteres com 150 de sobreposição (até 12 por artigo, `core/chunker.py`), cada um com
+  seu vetor e5 em `mi.artigos_trechos`. Cada trecho cabe nos 512 tokens do e5; nada é truncado e o chat acha o parágrafo.
+
 ### 2. Processamento (DAG: mi_processamento)
-- Busca artigos com `processado = FALSE`
+- Busca artigos com `processado = FALSE` (com `texto_completo` quando já baixado)
 - Envia para a cadeia de provedores de IA (`core/provedores_ia.py`; padrão Groq/OpenRouter gratuitos, ver "Provedor de IA" abaixo)
 - A IA retorna: categoria, score, tom, entidades, resumo_pt
 - Salva em `mi_artigos_processados` e marca `mi_artigos.processado = TRUE`
@@ -60,7 +82,7 @@
   quantos artigos ficaram; eles seguem `processado = FALSE` e entram na próxima execução.
 
 ### 3. Relatório Semanal (DAG: mi_powerpoint)
-- Seleciona artigos da semana com score >= 7
+- Seleciona artigos da semana com score >= 7 (`core/relatorio_repo.py`: resumo feito do texto completo + início do texto)
 - A cadeia de IA gratuita (`core/conteudo_pptx.py`, modo texto) gera os textos curados de cada seção do slide
 - python-pptx monta o arquivo .pptx com o template
 - Airflow envia por SMTP para lista de destinatários
@@ -68,8 +90,9 @@
 ### 4. Agente Conversacional (RAG)
 - Usuário digita pergunta
 - Sistema gera o embedding da pergunta com o mesmo modelo local (prefixo `query: `)
-- pgvector retorna os 8 artigos mais similares (busca coseno)
-- Pergunta + artigos enviados à cadeia de IA gratuita (`core/chat_rag.py`, modo texto) como contexto
+- pgvector retorna os 8 artigos mais similares (busca coseno) e `core/busca_trechos.py` acrescenta os trechos de
+  texto mais parecidos com a pergunta (até 2 por artigo; até 3 artigos extras achados só pelo texto)
+- Pergunta + artigos (com os trechos, que o modelo deve citar entre aspas) enviados à cadeia de IA gratuita (`core/chat_rag.py`, modo texto) como contexto
 - A IA retorna resposta fundamentada com citação das fontes
 
 ## Decisões de Arquitetura (ADR)
