@@ -23,6 +23,7 @@ from embeddings.generator import gerar_embedding_consulta
 from core.busca_trechos import enriquecer_sem_falhar
 from core.chat_rag import gerar_resposta as _gerar_resposta_ia
 from core.db import get_conn
+from core.series_contexto import bloco_series
 from core.fontes_repo import (
     listar_todas, cadastrar_fonte, alternar_ativa,
     obter_saude_fontes, remover_fonte,
@@ -312,10 +313,10 @@ def buscar_artigos_relevantes(pergunta, top_k=8, categoria=None, dias=90):
     return enriquecer_sem_falhar(result, vetor, top_k=top_k, categoria=categoria, dias=dias)
 
 
-def gerar_resposta(pergunta, artigos, historico, modo_preditivo=False):
+def gerar_resposta(pergunta, artigos, historico, modo_preditivo=False, series=""):
     """Chat RAG pela cadeia de IA gratuita (groq -> openrouter); mesmo prompt e contexto de antes."""
     sistema = PROMPT_PREDITIVO if modo_preditivo else PROMPT_SISTEMA
-    texto, _modelo = _gerar_resposta_ia(pergunta, artigos, historico, sistema)
+    texto, _modelo = _gerar_resposta_ia(pergunta, artigos, historico, sistema, series=series)
     return texto
 
 
@@ -619,10 +620,12 @@ def pagina_chat():
             with st.spinner("Buscando artigos relevantes e analisando..."):
                 try:
                     artigos = buscar_artigos_relevantes(pergunta, top_k, categoria, dias)
-                    if not artigos:
+                    series = bloco_series(pergunta)
+                    if not artigos and not series:
                         resposta = "Nao encontrei artigos relevantes para esta consulta. Tente ampliar o periodo ou reformular a pergunta."
                     else:
-                        resposta = gerar_resposta(pergunta, artigos, st.session_state.historico[:-1], modo_preditivo)
+                        resposta = gerar_resposta(pergunta, artigos, st.session_state.historico[:-1], modo_preditivo,
+                                                  series)
 
                     st.markdown(resposta)
 

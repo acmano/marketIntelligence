@@ -8,6 +8,7 @@ Sem Streamlit aqui, para poder ser testado. Compatível com Python 3.8+
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.provedores_ia import chamar_cadeia_texto
+from core.series_contexto import INSTRUCAO_SERIES
 
 HISTORICO_MAX = 6
 TRECHO_MAX_CHARS = 900
@@ -44,19 +45,21 @@ def montar_contexto(artigos: List[Dict[str, Any]]) -> str:
 
 
 def montar_mensagens(pergunta: str, artigos: List[Dict[str, Any]],
-                     historico: List[Dict[str, str]]) -> List[Dict[str, str]]:
+                     historico: List[Dict[str, str]], series: str = "") -> List[Dict[str, str]]:
     """Últimas mensagens do histórico + a pergunta com o contexto dos artigos."""
     mensagens = [{"role": m["role"], "content": m["content"]} for m in historico[-HISTORICO_MAX:]]
-    mensagens.append({
-        "role": "user",
-        "content": f"Contexto:\n{montar_contexto(artigos)}\n\n---\nPergunta: {pergunta}",
-    })
+    contexto = montar_contexto(artigos)
+    if series:
+        contexto = series + "\n\n---\n" + contexto
+    mensagens.append({"role": "user", "content": f"Contexto:\n{contexto}\n\n---\nPergunta: {pergunta}"})
     return mensagens
 
 
 def gerar_resposta(pergunta: str, artigos: List[Dict[str, Any]], historico: List[Dict[str, str]],
-                   sistema: str, env: Optional[Any] = None) -> Tuple[str, str]:
+                   sistema: str, env: Optional[Any] = None, series: str = "") -> Tuple[str, str]:
     """Devolve (resposta, "provedor:modelo")."""
     if any(a.get("trechos") for a in artigos):
         sistema = sistema + "\n" + INSTRUCAO_CITACAO
-    return chamar_cadeia_texto(sistema, montar_mensagens(pergunta, artigos, historico), env=env)
+    if series:
+        sistema = sistema + "\n" + INSTRUCAO_SERIES
+    return chamar_cadeia_texto(sistema, montar_mensagens(pergunta, artigos, historico, series), env=env)

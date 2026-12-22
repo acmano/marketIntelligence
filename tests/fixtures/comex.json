@@ -1,0 +1,42 @@
+{
+ "data": {
+  "list": [
+   {
+    "coNcm": "39021020",
+    "year": "2026",
+    "monthNumber": "10",
+    "ncm": "Polipropileno sem carga, em forma primária",
+    "metricFOB": "57420893",
+    "metricKG": "41741367"
+   },
+   {
+    "coNcm": "39021020",
+    "year": "2026",
+    "monthNumber": "11",
+    "ncm": "Polipropileno sem carga, em forma primária",
+    "metricFOB": "39219367",
+    "metricKG": "29213195"
+   },
+   {
+    "coNcm": "39033020",
+    "year": "2026",
+    "monthNumber": "10",
+    "ncm": "Copolímeros de acrilonitrila-butadieno-estireno (ABS), sem carga",
+    "metricFOB": "10688161",
+    "metricKG": "5363592"
+   },
+   {
+    "coNcm": "39033020",
+    "year": "2026",
+    "monthNumber": "11",
+    "ncm": "Copolímeros de acrilonitrila-butadieno-estireno (ABS), sem carga",
+    "metricFOB": "9393762",
+    "metricKG": "4996188"
+   }
+  ]
+ },
+ "success": true,
+ "message": null,
+ "processo_info": null,
+ "language": "pt"
+}

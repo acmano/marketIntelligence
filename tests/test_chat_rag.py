@@ -76,3 +76,14 @@ def test_instrucao_de_citacao_so_quando_ha_trechos(monkeypatch):
     chat_rag.gerar_resposta("P?", [a], [], "SISTEMA")
     sistema = json.loads(responses.calls[1].request.body)["messages"][0]["content"]
     assert sistema.startswith("SISTEMA") and chat_rag.INSTRUCAO_CITACAO in sistema
+
+
+@responses.activate
+def test_series_entram_no_contexto_com_a_instrucao(monkeypatch):
+    monkeypatch.setenv("MI_IA_PROVEDORES", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "gk")
+    responses.add(responses.POST, GROQ, json={"choices": [{"message": {"content": "ok"}}]})
+    chat_rag.gerar_resposta("P?", [_artigo()], [], "SISTEMA", series="[Serie: Cobre]")
+    msgs = json.loads(responses.calls[0].request.body)["messages"]
+    assert chat_rag.INSTRUCAO_SERIES in msgs[0]["content"]
+    assert msgs[-1]["content"].startswith("Contexto:\n[Serie: Cobre]\n\n---\n[Artigo 1]")
