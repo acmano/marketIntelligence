@@ -41,6 +41,12 @@ Fontes (RSS/APIs/Scrapers)
 
 ---
 
+## Fontes e séries
+
+Notícias: 22 fontes em `mi.fontes` (feeds diretos com texto completo, mais as do Google News). Séries numéricas
+gratuitas de preço e índice (World Bank Pink Sheet, FRED, Comex Stat, BCB SGS) em `mi.serie`, usadas pelo chat.
+Tabela completa, o que não tem fonte gratuita e como cadastrar: `CLAUDE.md`; implantação: `docs/runbook.md`.
+
 ## Stack Tecnológica
 
 | Camada | Tecnologia |

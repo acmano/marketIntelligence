@@ -64,7 +64,8 @@ marketIntelligence/
 │   ├── sql.py + queries/   # SQL sempre em .sql (<nome>-projecao.sql + <nome>-filtro.sql)
 │   ├── chat_rag.py         # Resposta do chat do agente (contexto + cadeia de texto)
 │   ├── conteudo_pptx.py    # Textos das seções do PowerPoint (cadeia de texto)
-│   └── gerador_pptx.py     # Geração do PowerPoint com python-pptx
+│   ├── gerador_pptx.py     # Geração do PowerPoint com python-pptx
+│   └── series_{fontes,repo,coleta,contexto}.py  # séries numéricas e bloco do chat (MKI-34)
 ├── scrapers/
 │   ├── base_scraper.py     # Classe base (retry automático, sem SQL direto)
 │   ├── rss_scrapers.py     # Reuters, ICIS, Plastics News, Bloomberg, FT
@@ -75,6 +76,7 @@ marketIntelligence/
 │   ├── mi_coleta.py        # DAG diária 06h — coleta → dispara mi_processamento
 │   ├── mi_processamento.py # DAG sem schedule — processa IA → dispara mi_powerpoint (seg)
 │   ├── mi_powerpoint.py    # DAG sem schedule — gera e envia PPTX por email
+│   ├── mi_series.py        # DAGs das séries numéricas (diária e mensal)
 │   └── mi_backfill_texto.py # DAG manual — texto completo do histórico (MKI-32)
 ├── migrations/
 │   ├── 000_create_database.sql
@@ -120,23 +122,51 @@ SELECT * FROM mi.buscar_similares(
 );
 ```
 
-## Fontes de coleta (9 ativas)
+## Fontes de coleta (notícias)
 
-Todas usam Google News RSS (Reuters encerrou feeds oficiais em 2020):
+Cadastro em `mi.fontes`; a coleta lê `url_rss`. Feed direto = texto completo legível; Google News =
+quase sempre paywall (Reuters, Bloomberg, FT, Plastics News). Migração 006 (MKI-34) traz as 13 novas e
+passa ABIQUIM e ABIPLAST ao feed direto.
 
-| Slug | Nome | Categoria |
+| Slug | Nome | Categoria | Feed |
+|---|---|---|---|
+| reuters-commodities | Reuters Commodities | petroquimica | Google News |
+| icis | ICIS | petroquimica | Google News |
+| plastics-news | Plastics News | industria_plastica | Google News |
+| bloomberg | Bloomberg Markets | economia_global | Google News |
+| financial-times | Financial Times | geopolitica | Google News |
+| abiplast | ABIPLAST | setor_nacional | direto |
+| abiquim | ABIQUIM | setor_nacional | direto |
+| abal | ABAL | setor_nacional | direto |
+| brasil-mineral | Brasil Mineral | setor_nacional | direto |
+| portos-e-navios | Portos e Navios | comercio_exterior | direto |
+| plastico-moderno | Plástico Moderno | industria_plastica | direto |
+| mining-copper / mining-aluminum / mining-iron-ore | Mining.com | economia_global | direto |
+| copper-alliance | Copper Development Association | economia_global | direto |
+| chemengonline | Chemical Engineering | petroquimica | direto |
+| plastics-engineering | Plastics Engineering (SPE) | industria_plastica | direto |
+| packaging-dive | Packaging Dive | industria_plastica | direto |
+| agencia-brasil-economia | Agência Brasil (com filtro de palavras-chave) | setor_nacional | direto |
+| infomoney-mercados | InfoMoney (com filtro de palavras-chave) | setor_nacional | direto |
+| world-bank, trademap | stubs, não coletam notícia | | |
+
+## Séries numéricas (preço e índice)
+
+Migração 007; DAGs `nexus.marketintelligence.series_diarias` / `series_mensais` (`dags/mi_series.py`).
+Cadastro e sinônimos do chat em `mi.serie` / `mi.serie_sinonimo` (série nova de um provedor existente
+= só INSERT). Contas (variação 3/6/12 meses, volatilidade, frequência de alta) na view
+`mi.v_serie_resumo`, usada pelo agente e pela nexusApi.
+
+| Provedor (sem chave) | Séries | Frequência |
 |---|---|---|
-| reuters-commodities | Reuters Commodities | petroquimica |
-| icis | ICIS | petroquimica |
-| plastics-news | Plastics News | industria_plastica |
-| bloomberg | Bloomberg Markets | economia_global |
-| financial-times | Financial Times | geopolitica |
-| world-bank | World Bank Open Data | economia_global |
-| trademap | ITC Trade Map | comercio_exterior |
-| abiplast | ABIPLAST | setor_nacional |
-| abiquim | ABIQUIM | setor_nacional |
+| World Bank Pink Sheet | Brent, gás natural EUA e Europa, cobre, alumínio, zinco, níquel, estanho, minério de ferro | mensal |
+| FRED (CSV) | índice de resinas (WPU066) e de termoplásticos (WPU0662) dos EUA | mensal |
+| Comex Stat (MDIC) | preço médio FOB de importação de PP, PEAD, PVC e ABS | mensal |
+| BCB SGS | USD/BRL (diária), IPCA, IGP-M | diária / mensal |
 
-World Bank e TradeMap são stubs — não coletam ainda (pendente MKI futura).
+**Sem fonte gratuita:** preço de resina (PP, PE, PVC, ABS) no mercado interno brasileiro, preço de
+polipropileno spot/contrato internacional (ICIS e afins são pagos), nafta, aço plano/latão no Brasil e
+componentes eletrônicos. Não criar proxy sem rotular a limitação em `mi.serie.limitacao`.
 
 ## Airflow
 

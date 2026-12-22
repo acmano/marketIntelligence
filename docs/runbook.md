@@ -139,3 +139,18 @@ Sites que bloqueiam leitores automáticos (hoje Reuters, Bloomberg, FT e Plastic
 motivo (`acesso_negado_http_403`, `bloqueio_anti_robo`, ...). Para tentar de novo um site que liberou:
 `DELETE FROM mi.artigos_texto WHERE dominio = 'www.exemplo.com' AND status = 'paywall';` (ação do usuário).
 Rollback: `migrations/005_texto_completo_rollback.sql` (apaga os textos e trechos baixados).
+
+## Novas fontes e séries numéricas (MKI-34)
+
+Pré-requisito: migração 005 aplicada. Ordem:
+
+1. No clone principal (o Airflow importa dele):
+   `cd /home/mano/projetos/datasul/marketIntelligence && git fetch && git checkout feat/mki-34-novas-fontes` (contém o MKI-32).
+2. `psql -h 10.107.0.56 -U postgres -d market_intelligence -v ON_ERROR_STOP=1 -1 -f /home/mano/projetos/datasul/marketIntelligence/migrations/006_novas_fontes.sql`
+3. `psql -h 10.107.0.56 -U postgres -d market_intelligence -v ON_ERROR_STOP=1 -1 -f /home/mano/projetos/datasul/marketIntelligence/migrations/007_series.sql`
+4. `cp /home/mano/projetos/datasul/marketIntelligence/dags/mi_series.py /opt/airflow-prod/dags/nexus/marketintelligence/series.py`
+5. Disparar `nexus.marketintelligence.series_diarias` e `series_mensais` uma vez; depois `007_series_teste.sql`.
+6. Reiniciar o agente Streamlit.
+
+Falha de um provedor não impede os demais; a tarefa termina em erro com a lista. O FRED não responde a
+`curl` com HTTP/2 (use `--http1.1`); o endereço do xlsx do Pink Sheet é lido da página do Banco Mundial.
